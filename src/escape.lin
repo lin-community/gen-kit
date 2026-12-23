@@ -1,0 +1,247 @@
+//! String-literal escaping and JSDoc sanitization helpers for Lin and TypeScript code generators.
+
+import std.strings
+
+const HEX_LOWER_DIGITS: Slice[U8] = b"0123456789abcdef"
+
+@NoGC
+fun NeedsLinEscapeByte(b: U8) -> Bool {
+	b == b'"' || b == b'\\' || b == b'\n' || b == b'\r' || b == b'\t' || b == b'$' || b < 0x20u8 || b == 0x7Fu8
+}
+
+@NoGC
+fun FindFirstLinEscape(bytes: Slice[U8]) -> I64 {
+	let n = bytes.Len()
+	var i: I64 = 0
+	for i < n {
+		if NeedsLinEscapeByte(bytes[i]) { return i }
+		i += 1
+	}
+	n
+}
+
+fun AppendHexX2(var sb: StringBuilder, v: I64) {
+	sb.Append("\\x")
+	sb.AppendByte(HEX_LOWER_DIGITS[v >> 4 & 15])
+	sb.AppendByte(HEX_LOWER_DIGITS[v & 15])
+}
+
+fun AppendHexU00(var sb: StringBuilder, v: I64) {
+	sb.Append("\\u00")
+	sb.AppendByte(HEX_LOWER_DIGITS[v >> 4 & 15])
+	sb.AppendByte(HEX_LOWER_DIGITS[v & 15])
+}
+
+fun AppendEscapedLinBytes(var sb: StringBuilder, bytes: Slice[U8], startIdx: I64) {
+	let n = bytes.Len()
+	var segStart: I64 = 0
+	if startIdx > 0 {
+		sb.AppendSlice(bytes[0..startIdx])
+		segStart = startIdx
+	}
+	var i = startIdx
+	for i < n {
+		let b = bytes[i]
+		if NeedsLinEscapeByte(b) {
+			if i > segStart {
+				sb.AppendSlice(bytes[segStart..i])
+			}
+			if b == b'"' {
+				sb.Append("\\\"")
+			} else if b == b'\\' {
+				sb.Append("\\\\")
+			} else if b == b'\n' {
+				sb.Append("\\n")
+			} else if b == b'\r' {
+				sb.Append("\\r")
+			} else if b == b'\t' {
+				sb.Append("\\t")
+			} else if b == b'$' {
+				sb.Append("\\$")
+			} else {
+				AppendHexX2(var sb, b as I64)
+			}
+			segStart = i + 1
+		}
+		i += 1
+	}
+	if segStart < n {
+		sb.AppendSlice(bytes[segStart..n])
+	}
+}
+
+/// Appends the escaped body of `s` (without surrounding quotes) for a Lin double-quoted string literal.
+/// Escapes `"`, `\`, `\n`, `\r`, `\t`, `$`, remaining C0 bytes (`0x00..0x1F`), and `0x7F` as `\xhh`.
+/// UTF-8 bytes `>= 0x80` are preserved verbatim.
+pub fun AppendEscapedLinString(var sb: StringBuilder, s: String) {
+	let bytes = s.Bytes()
+	let n = bytes.Len()
+	let first = FindFirstLinEscape(bytes)
+	if first == n {
+		if n > 0 {
+			sb.AppendSlice(bytes)
+		}
+		return
+	}
+	AppendEscapedLinBytes(var sb, bytes, first)
+}
+
+/// Escapes `s` for embedding inside a double-quoted Lin string literal.
+/// Returns `s` directly (zero allocation) when no bytes require escaping.
+pub fun EscapeLinString(s: String) -> String {
+	let bytes = s.Bytes()
+	let n = bytes.Len()
+	let first = FindFirstLinEscape(bytes)
+	if first == n { return s }
+	var sb = StringBuilder.WithCapacity(n + 8)
+	AppendEscapedLinBytes(var sb, bytes, first)
+	sb.Build()
+}
+
+/// Appends `s` wrapped in double quotes and escaped for a Lin double-quoted string literal.
+pub fun AppendQuotedLinString(var sb: StringBuilder, s: String) {
+	sb.AppendByte(b'"')
+	AppendEscapedLinString(var sb, s)
+	sb.AppendByte(b'"')
+}
+
+/// Quotes and escapes `s` as a valid double-quoted Lin string literal.
+pub fun QuoteLinString(s: String) -> String {
+	var sb = StringBuilder.WithCapacity(s.Len() + 2)
+	AppendQuotedLinString(var sb, s)
+	sb.Build()
+}
+
+@NoGC
+fun NeedsTsEscape(s: String) -> Bool {
+	let n = s.Len()
+	var i: I64 = 0
+	for i < n {
+		let b = s.ByteAt(i)
+		if b == b'"' || b == b'\\' || b == b'\n' || b == b'\r' || b == b'\t' || b == 8u8 || b == 12u8 || b < 0x20u8 || b == 0x7Fu8 {
+			return true
+		}
+		if b == 0xC2u8 && i + 1 < n {
+			let b2 = s.ByteAt(i + 1)
+			if b2 >= 0x80u8 && b2 <= 0x9Fu8 { return true }
+		}
+		if b == 0xE2u8 && i + 2 < n && s.ByteAt(i + 1) == 0x80u8 && (s.ByteAt(i + 2) == 0xA8u8 || s.ByteAt(i + 2) == 0xA9u8) {
+			return true
+		}
+		i += 1
+	}
+	false
+}
+
+@NoGC
+fun NeedsJsDocSanitize(s: String) -> Bool {
+	let n = s.Len()
+	var i: I64 = 0
+	for i < n {
+		let b = s.ByteAt(i)
+		if b == b'\r' || b == b'*' && i + 1 < n && s.ByteAt(i + 1) == b'/' {
+			return true
+		}
+		if b == 0xE2u8 && i + 2 < n && s.ByteAt(i + 1) == 0x80u8 && (s.ByteAt(i + 2) == 0xA8u8 || s.ByteAt(i + 2) == 0xA9u8) {
+			return true
+		}
+		if b == 0xC2u8 && i + 1 < n {
+			let b2 = s.ByteAt(i + 1)
+			if b2 >= 0x80u8 && b2 <= 0x9Fu8 { return true }
+		}
+		if b < 0x20u8 && b != b'\n' && b != b'\t' || b == 0x7Fu8 { return true }
+		i += 1
+	}
+	false
+}
+
+/// Escapes a string for emission inside a double-quoted TypeScript/JavaScript string literal.
+/// Escapes quotes, backslashes, line breaks, all C0/C1 control characters, DEL, and Unicode
+/// line/paragraph separators U+2028/U+2029; other UTF-8 (including backticks and `${`) is
+/// preserved verbatim. Returns `s` directly when no escaping is required.
+pub fun EscapeTsString(s: String) -> String {
+	let n = s.Len()
+	if !NeedsTsEscape(s) { return s }
+	var sb = StringBuilder.WithCapacity(n)
+	var i: I64 = 0
+	for i < n {
+		let b = s.ByteAt(i)
+		if b == b'"' {
+			sb.Append("\\\"")
+		} else if b == b'\\' {
+			sb.Append("\\\\")
+		} else if b == b'\n' {
+			sb.Append("\\n")
+		} else if b == b'\r' {
+			sb.Append("\\r")
+		} else if b == b'\t' {
+			sb.Append("\\t")
+		} else if b == 8u8 {
+			sb.Append("\\b")
+		} else if b == 12u8 {
+			sb.Append("\\f")
+		} else if b < 0x20u8 || b == 0x7Fu8 {
+			AppendHexU00(var sb, b as I64)
+		} else if b == 0xC2u8 && i + 1 < n {
+			let b2 = s.ByteAt(i + 1)
+			if b2 >= 0x80u8 && b2 <= 0x9Fu8 {
+				AppendHexU00(var sb, b2 as I64)
+				i += 1
+			} else {
+				sb.AppendByte(b)
+			}
+		} else if b == 0xE2u8 && i + 2 < n && s.ByteAt(i + 1) == 0x80u8 && s.ByteAt(i + 2) == 0xA8u8 {
+			sb.Append("\\u2028")
+			i += 2
+		} else if b == 0xE2u8 && i + 2 < n && s.ByteAt(i + 1) == 0x80u8 && s.ByteAt(i + 2) == 0xA9u8 {
+			sb.Append("\\u2029")
+			i += 2
+		} else {
+			sb.AppendByte(b)
+		}
+		i += 1
+	}
+	sb.Build()
+}
+
+/// Normalizes a JSDoc/deprecation comment body: CRLF/CR and U+2028/U+2029 become `\n`,
+/// `*/` is defused as `*\/`, and non-printable control characters (except tab/newline)
+/// become spaces. Returns `s` directly when no sanitization is required.
+pub fun SanitizeJsDocText(s: String) -> String {
+	let n = s.Len()
+	if !NeedsJsDocSanitize(s) { return s }
+	var sb = StringBuilder.WithCapacity(n)
+	var i: I64 = 0
+	for i < n {
+		let b = s.ByteAt(i)
+		if b == b'\r' {
+			sb.Append("\n")
+			if i + 1 < n && s.ByteAt(i + 1) == b'\n' {
+				i += 1
+			}
+		} else if b == b'*' && i + 1 < n && s.ByteAt(i + 1) == b'/' {
+			sb.Append("*\\/")
+			i += 1
+		} else if b == 0xE2u8 && i + 2 < n && s.ByteAt(i + 1) == 0x80u8 && s.ByteAt(i + 2) == 0xA8u8 {
+			sb.Append("\n")
+			i += 2
+		} else if b == 0xE2u8 && i + 2 < n && s.ByteAt(i + 1) == 0x80u8 && s.ByteAt(i + 2) == 0xA9u8 {
+			sb.Append("\n")
+			i += 2
+		} else if b == 0xC2u8 && i + 1 < n {
+			let b2 = s.ByteAt(i + 1)
+			if b2 >= 0x80u8 && b2 <= 0x9Fu8 {
+				sb.Append(" ")
+				i += 1
+			} else {
+				sb.AppendByte(b)
+			}
+		} else if b < 0x20u8 && b != b'\n' && b != b'\t' || b == 0x7Fu8 {
+			sb.Append(" ")
+		} else {
+			sb.AppendByte(b)
+		}
+		i += 1
+	}
+	sb.Build()
+}

@@ -1,0 +1,141 @@
+@file:When(BuildTarget.IS_TEST)
+
+import std.strings
+import std.testing
+
+// Placed first per C19 (--race allocation-sensitive ordering).
+@Test
+fun TestConcurrentHelpersNoRace(t: ^testing.Test) {
+	let samples: List[String] = ["plain_ident_name", "HTTPGetResponse", "default", "Cost: \${HOME}\n\t\"quoted\"\\end", "line1\r\n*/ danger   end", "123_start.name", "struct", "STATUS_ACTIVE"]
+	let workers: List[Task[I64]] = []
+	var w: I64 = 0
+	for w < 6 {
+		let wid = w
+		let h = spawn {
+			var acc: I64 = 0
+			var i: I64 = 0
+			for i < 250 {
+				let s = samples[(i + wid) % samples.Len()]
+				acc += EscapeLinString(s).Len()
+				acc += QuoteLinString(s).Len()
+				acc += EscapeTsString(s).Len()
+				acc += SanitizeJsDocText(s).Len()
+				acc += ToPascalCase(s).Len()
+				acc += ToCamelCase(s).Len()
+				acc += ToSnakeCase(s).Len()
+				acc += ToKebabCase(s).Len()
+				acc += ToUpperSnake(s).Len()
+				acc += ToUpperSnakeCase(s).Len()
+				acc += SanitizeLinIdent(s, "Item").Len()
+				acc += SanitizeTsIdent(s).Len()
+				acc += SanitizeCIdent(s).Len()
+				if IsLinKeyword(s) {
+					acc += 1
+				}
+				if IsReservedTsKeyword(s) {
+					acc += 1
+				}
+				if IsReservedCKeyword(s) {
+					acc += 1
+				}
+				i += 1
+			}
+			acc
+		}
+		workers.Push(h)
+		w += 1
+	}
+	var total: I64 = 0
+	for h in workers {
+		total += h.Join()
+	}
+	t.Assert(total > 0)
+}
+
+@Test
+fun TestCodeWriterBehavior(t: ^testing.Test) {
+	var w = CodeWriter.New()
+	t.Equal(w.Len(), 0)
+	w.Dedent()
+	w.Line("def Demo {")
+	w.Indent()
+	w.Line("")
+	w.Blank()
+	w.LineParts(["pub fun ", "Value() -> I64 ", "{ 42 }"])
+	w.LineParts([])
+	w.Indent()
+	w.Raw("// raw")
+	w.Raw("\n")
+	w.Dedent()
+	w.Dedent()
+	w.Dedent()
+	w.Line("}")
+	let out = w.Build()
+	t.Equal(out.Len(), w.Len())
+	t.Equal(out, "def Demo {\n\n\n\tpub fun Value() -> I64 { 42 }\n\n// raw\n}\n")
+
+	var w2 = CodeWriter.WithCapacity(-10)
+	w2.Line("a")
+	t.Equal(w2.Build(), "a\n")
+
+	var w3 = CodeWriter.WithCapacity(256)
+	w3.Indent()
+	w3.Indent()
+	w3.Line("x")
+	t.Equal(w3.Build(), "\t\tx\n")
+}
+
+@Test
+fun TestIsLinKeywordCanonical41(t: ^testing.Test) {
+	let keywords: List[String] = ["asm", "as", "box", "break", "const", "continue", "def", "defer", "dyn", "else", "enum", "extern", "false", "file", "fixed", "for", "fun", "if", "import", "in", "internal", "is", "let", "match", "panic", "pub", "recover", "return", "select", "self", "Self", "spawn", "struct", "trait", "true", "try", "type", "unsafe", "var", "where", "while"]
+	t.Equal(keywords.Len(), 41)
+	for kw in keywords {
+		t.Assert(IsLinKeyword(kw), "expected keyword: " + kw)
+	}
+	let nonKeywords: List[String] = ["", "null", "nil", "none", "none_", "String", "Type", "where_", "asm_", "PANIC", "True", "False", "Match", "self_", "Self_", "foo", "def1"]
+	for nk in nonKeywords {
+		t.Assert(!IsLinKeyword(nk), "expected non-keyword: " + nk)
+	}
+}
+
+@Test
+fun TestTsAndCKeywordTables(t: ^testing.Test) {
+	let tsKeywords: List[String] = ["arguments", "await", "break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete", "do", "else", "enum", "eval", "export", "extends", "false", "finally", "for", "function", "if", "implements", "import", "in", "instanceof", "interface", "let", "new", "null", "package", "private", "protected", "public", "return", "static", "super", "switch", "this", "throw", "true", "try", "typeof", "var", "void", "while", "with", "yield"]
+	t.Equal(tsKeywords.Len(), 48)
+	for kw in tsKeywords {
+		t.Assert(IsReservedTsKeyword(kw), "expected TS keyword: " + kw)
+	}
+	t.Assert(!IsReservedTsKeyword("default_"))
+	t.Assert(!IsReservedTsKeyword("myVar"))
+
+	let cKeywords: List[String] = ["auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else", "enum", "extern", "float", "for", "goto", "if", "inline", "int", "long", "register", "restrict", "return", "short", "signed", "sizeof", "static", "struct", "switch", "typedef", "union", "unsigned", "void", "volatile", "while", "bool", "true", "false", "NULL"]
+	t.Equal(cKeywords.Len(), 38)
+	for kw in cKeywords {
+		t.Assert(IsReservedCKeyword(kw), "expected C keyword: " + kw)
+	}
+	t.Assert(!IsReservedCKeyword("null"))
+	t.Assert(!IsReservedCKeyword("int_"))
+}
+
+@Test
+fun TestAsciiHelpers(t: ^testing.Test) {
+	t.Equal(ByteToAsciiLower(b'A'), b'a')
+	t.Equal(ByteToAsciiLower(b'Z'), b'z')
+	t.Equal(ByteToAsciiLower(b'a'), b'a')
+	t.Equal(ByteToAsciiLower(b'0'), b'0')
+	t.Equal(ByteToAsciiUpper(b'a'), b'A')
+	t.Equal(ByteToAsciiUpper(b'z'), b'Z')
+	t.Equal(ByteToAsciiUpper(b'A'), b'A')
+	t.Equal(ByteToAsciiUpper(b'_'), b'_')
+	t.Assert(IsAsciiIdentStartByte(b'a'))
+	t.Assert(IsAsciiIdentStartByte(b'Z'))
+	t.Assert(IsAsciiIdentStartByte(b'_'))
+	t.Assert(!IsAsciiIdentStartByte(b'0'))
+	t.Assert(!IsAsciiIdentStartByte(b'$'))
+	t.Assert(IsAsciiIdentContByte(b'9'))
+	t.Assert(!IsAsciiIdentContByte(b'-'))
+	t.Equal(AsciiLower("abc"), "abc")
+	t.Equal(AsciiLower("AbC123_Z"), "abc123_z")
+	t.Equal(AsciiUpper("XYZ"), "XYZ")
+	t.Equal(AsciiUpper("aBc123_z"), "ABC123_Z")
+}

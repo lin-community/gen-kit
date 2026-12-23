@@ -1,0 +1,89 @@
+//! Indentation-aware deterministic source-code writer for `std.gen` generators.
+
+import std.strings
+
+/// Indentation-aware deterministic Lin source code writer.
+pub struct CodeWriter {
+	sb: StringBuilder
+	indent: I64
+}
+
+def CodeWriter {
+	/// Creates a new empty `CodeWriter` with default capacity (1024 bytes) at zero indentation.
+	pub fun New() -> CodeWriter {
+		CodeWriter{ sb: StringBuilder.WithCapacity(1024); indent: 0 }
+	}
+
+	/// Creates a new empty `CodeWriter` with an initial capacity hint in bytes.
+	/// Negative capacities are clamped to zero.
+	pub fun WithCapacity(cap: I64) -> CodeWriter {
+		let c = if cap > 0 { cap } else { 0 }
+		CodeWriter{ sb: StringBuilder.WithCapacity(c); indent: 0 }
+	}
+
+	/// Increases indentation by one tab stop.
+	pub fun Indent(var self) {
+		self.indent += 1
+	}
+
+	/// Decreases indentation by one tab stop (clamped at 0).
+	pub fun Dedent(var self) {
+		if self.indent > 0 {
+			self.indent -= 1
+		}
+	}
+
+	/// Appends a single line indented by the current tab depth, followed by `\n`.
+	/// An empty string emits only `\n` with no indentation tabs.
+	pub fun Line(var self, text: String) {
+		if text.Len() == 0 {
+			self.sb.AppendByte(b'\n')
+			return
+		}
+		var i: I64 = 0
+		for i < self.indent {
+			self.sb.AppendByte(b'\t')
+			i += 1
+		}
+		self.sb.Append(text)
+		self.sb.AppendByte(b'\n')
+	}
+
+	/// Appends an empty newline.
+	pub fun Blank(var self) {
+		self.sb.AppendByte(b'\n')
+	}
+
+	/// Appends current indentation tabs followed by raw chunks and a trailing `\n`
+	/// without intermediate string concatenation.
+	pub fun LineParts(var self, parts: List[String]) {
+		if parts.Len() == 0 {
+			self.sb.AppendByte(b'\n')
+			return
+		}
+		var i: I64 = 0
+		for i < self.indent {
+			self.sb.AppendByte(b'\t')
+			i += 1
+		}
+		for p in parts {
+			self.sb.Append(p)
+		}
+		self.sb.AppendByte(b'\n')
+	}
+
+	/// Appends raw text without indentation or trailing newline.
+	pub fun Raw(var self, text: String) {
+		self.sb.Append(text)
+	}
+
+	/// Returns the current byte length of written code.
+	pub fun Len(self) -> I64 {
+		self.sb.Len()
+	}
+
+	/// Builds and returns the accumulated source string.
+	pub fun Build(self) -> String {
+		self.sb.Build()
+	}
+}

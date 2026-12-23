@@ -1,0 +1,84 @@
+@file:When(BuildTarget.IS_TEST)
+
+import std.strings
+import std.testing
+
+const BENCH_PLAIN_64B: Slice[String] = ["abcdefghijklmnopqrstuvwxyz0123456789_ABCDEFGHIJKLMNOPQRSTUVWXYZ_", "user_profile_identifier_field_name_for_generated_lin_struct_0001", "com.example.generated.package.bridge.method.descriptor.entry_002", "0123456789_plain_ascii_text_without_any_special_escape_bytes_003"]
+
+const BENCH_SPECIAL: Slice[String] = ["Cost: \${HOME}/path\n\t\"quoted\"\\end", "Alert\0\x07line1\r\n\"value\" with $100", "template `\${expr}` and \\backslash\\ \"q\"\n", "multi\nline\ttext\rwith $VARS and \"quotes\""]
+
+const BENCH_MIXED_CASE: Slice[String] = ["user_profile_id", "HTTP_GET_RESPONSE", "xml_http.request-handler", "123_status_code"]
+
+const BENCH_TS_IDENTS: Slice[String] = ["default", "user_name_field", "9lives-to-go", "normalIdentifier"]
+
+@Bench
+fun BenchEscapeLinStringPlain64B(b: ^testing.Bench) {
+	let idx: List[I64] = [0]
+	b.Iter(() => {
+		let i = idx[0]
+		idx[0] = i + 1
+		let s = BENCH_PLAIN_64B[i & 3]
+		b.Keep(EscapeLinString(s).Len())
+	})
+}
+
+@Bench
+fun BenchEscapeLinStringSpecial(b: ^testing.Bench) {
+	let idx: List[I64] = [0]
+	b.Iter(() => {
+		let i = idx[0]
+		idx[0] = i + 1
+		let s = BENCH_SPECIAL[i & 3]
+		b.Keep(EscapeLinString(s).Len())
+	})
+}
+
+@Bench
+fun BenchQuoteLinString(b: ^testing.Bench) {
+	let idx: List[I64] = [0]
+	b.Iter(() => {
+		let i = idx[0]
+		idx[0] = i + 1
+		let s = BENCH_SPECIAL[i & 3]
+		b.Keep(QuoteLinString(s).Len())
+	})
+}
+
+@Bench
+fun BenchCodeWriter1000Lines(b: ^testing.Bench) {
+	b.Iter(() => {
+		var w = CodeWriter.WithCapacity(32768)
+		w.Line("def Generated {")
+		w.Indent()
+		var line: I64 = 0
+		for line < 998 {
+			w.Line("let field = \"value\"")
+			line += 1
+		}
+		w.Dedent()
+		w.Line("}")
+		b.Keep(w.Build().Len())
+	})
+}
+
+@Bench
+fun BenchToPascalCaseMixed(b: ^testing.Bench) {
+	let idx: List[I64] = [0]
+	b.Iter(() => {
+		let i = idx[0]
+		idx[0] = i + 1
+		let s = BENCH_MIXED_CASE[i & 3]
+		b.Keep(ToPascalCase(s).Len())
+	})
+}
+
+@Bench
+fun BenchSanitizeTsIdent(b: ^testing.Bench) {
+	let idx: List[I64] = [0]
+	b.Iter(() => {
+		let i = idx[0]
+		idx[0] = i + 1
+		let s = BENCH_TS_IDENTS[i & 3]
+		b.Keep(SanitizeTsIdent(s).Len())
+	})
+}

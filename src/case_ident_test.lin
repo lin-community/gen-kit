@@ -1,0 +1,282 @@
+@file:When(BuildTarget.IS_TEST)
+
+import std.strings
+import std.testing
+
+@Test
+fun TestConsumerCaseMappings(t: ^testing.Test) {
+	// derive.ToPascalCase
+	let deriveOpts = PascalOptions{
+		separators: "_"
+		lowercaseAcronyms: false
+		digitPrefix: ""
+		keywordSuffix: ""
+		fallback: ""
+	}
+	t.Equal(ToPascalCaseWith("id", deriveOpts), "Id")
+	t.Equal(ToPascalCaseWith("userName", deriveOpts), "UserName")
+	t.Equal(ToPascalCaseWith("user_name", deriveOpts), "UserName")
+	t.Equal(ToPascalCaseWith("__private_token", deriveOpts), "PrivateToken")
+	t.Equal(ToPascalCaseWith("tls2Cert", deriveOpts), "Tls2Cert")
+	t.Equal(ToPascalCaseWith("", deriveOpts), "")
+	t.Equal(ToPascalCaseWith("___", deriveOpts), "___")
+
+	// protobuf.ToPascalCase / ToCamelCase / ToUpperSnakeCase
+	let pbPascal = PascalOptions{
+		separators: "_-."
+		lowercaseAcronyms: true
+		digitPrefix: "V"
+		keywordSuffix: "_"
+		fallback: "Unnamed"
+	}
+	t.Equal(ToPascalCaseWith("user_name", pbPascal), "UserName")
+	t.Equal(ToPascalCaseWith("STATUS_OK", pbPascal), "StatusOk")
+	t.Equal(ToPascalCaseWith("STATUS_ACTIVE", pbPascal), "StatusActive")
+	t.Equal(ToPascalCaseWith("123_abc", pbPascal), "V123Abc")
+	t.Equal(ToPascalCaseWith("", pbPascal), "Unnamed")
+	t.Equal(ToPascalCaseWith("...", pbPascal), "Unnamed")
+	t.Equal(ToPascalCaseWith("Self", pbPascal), "Self_")
+
+	let pbCamel = CamelOptions{
+		separators: "_-"
+		acronymAware: false
+		lowercaseAcronyms: false
+		lowercaseSeparatedTail: false
+		digitPrefix: "f_"
+		keywordSuffix: "_"
+		fallback: "field_"
+	}
+	t.Equal(ToCamelCaseWith("user_name", pbCamel), "userName")
+	t.Equal(ToCamelCaseWith("user_ID", pbCamel), "userID")
+	t.Equal(ToCamelCaseWith("9lives", pbCamel), "f_9lives")
+	t.Equal(ToCamelCaseWith("match", pbCamel), "match_")
+	t.Equal(ToCamelCaseWith("panic", pbCamel), "panic_")
+	t.Equal(ToCamelCaseWith("", pbCamel), "field_")
+	t.Equal(ToCamelCaseWith("---", pbCamel), "field_")
+
+	t.Equal(ToUpperSnakeCase(""), "UNNAMED")
+	t.Equal(ToUpperSnakeCase("userName"), "USER_NAME")
+	t.Equal(ToUpperSnakeCase("http.status-ok"), "HTTP_STATUS_OK")
+
+	// ohos.ToPascalCase / ToCamelCase
+	let ohosPascal = PascalOptions{
+		separators: "_-./"
+		lowercaseAcronyms: false
+		digitPrefix: "M"
+		keywordSuffix: ""
+		fallback: "LinNative"
+	}
+	t.Equal(ToPascalCaseWith("my/mod.name", ohosPascal), "MyModName")
+	t.Equal(ToPascalCaseWith("1app", ohosPascal), "M1app")
+	t.Equal(ToPascalCaseWith("", ohosPascal), "LinNative")
+
+	let ohosCamel = CamelOptions{ fallback: "fn_" }
+	t.Equal(SanitizeTsIdent(ToCamelCaseWith("HTTPGet", ohosCamel)), "httpGet")
+	t.Equal(SanitizeTsIdent(ToCamelCaseWith("HTTP", ohosCamel)), "http")
+	t.Equal(SanitizeTsIdent(ToCamelCaseWith("ID", ohosCamel)), "id")
+	t.Equal(SanitizeTsIdent(ToCamelCaseWith("URLParser", ohosCamel)), "urlParser")
+	t.Equal(SanitizeTsIdent(ToCamelCaseWith("getHTTPResponse", ohosCamel)), "getHttpResponse")
+	t.Equal(SanitizeTsIdent(ToCamelCaseWith("snake_case_name", ohosCamel)), "snakeCaseName")
+	t.Equal(SanitizeTsIdent(ToCamelCaseWith("AddNumbers", ohosCamel)), "addNumbers")
+	t.Equal(SanitizeTsIdent(ToCamelCaseWith("default", ohosCamel)), "default_")
+
+	// bindgen.ToPascalCase / ToCamelCase
+	t.Equal(SanitizeLinIdent(ToPascalCase("HTTP_GET"), "Item"), "HttpGet")
+	t.Equal(SanitizeLinIdent(ToPascalCase("panic"), "Item"), "Panic")
+	t.Equal(SanitizeLinIdent(ToPascalCase("Self"), "Item"), "Self_")
+	let bgCamel = CamelOptions{
+		separators: "_-."
+		acronymAware: false
+		lowercaseAcronyms: true
+		lowercaseSeparatedTail: false
+		digitPrefix: "n_"
+		keywordSuffix: "_"
+		fallback: "item"
+	}
+	t.Equal(ToCamelCaseWith("HTTP_GET", bgCamel), "httpGet")
+	t.Equal(ToCamelCaseWith("HTTP_getValue", bgCamel), "httpGetValue")
+	t.Equal(ToCamelCaseWith("HTTP", bgCamel), "http")
+	t.Equal(ToCamelCaseWith("internal", bgCamel), "internal_")
+
+	// cli-gen ToKebabCase / ToUpperSnake (cli_gen_test.lin:33-42)
+	t.Equal(ToKebabCase("AppCli"), "app-cli")
+	t.Equal(ToKebabCase("maxRetries"), "max-retries")
+	t.Equal(ToKebabCase("dry_run"), "dry-run")
+	t.Equal(ToKebabCase("port"), "port")
+	t.Equal(ToKebabCase("HTTPServer"), "http-server")
+	t.Equal(ToKebabCase("XMLHttpRequest"), "xml-http-request")
+	t.Equal(ToKebabCase("already-kebab"), "already-kebab")
+	t.Equal(ToUpperSnake("targetFile"), "TARGET_FILE")
+	t.Equal(ToUpperSnake("output-dir"), "OUTPUT_DIR")
+	t.Equal(ToUpperSnake("ALREADY_UPPER"), "ALREADY_UPPER")
+
+	// godot ToSnakeCase
+	t.Equal(ToSnakeCase(""), "")
+	t.Equal(ToSnakeCase("TakeDamage"), "take_damage")
+	t.Equal(ToSnakeCase("HTTPServer"), "http_server")
+	t.Equal(ToSnakeCase("player2Name"), "player2_name")
+	t.Equal(ToSnakeCase("already_snake"), "already_snake")
+}
+
+@Test
+fun TestSanitizeIdentEdgeCasesAndIdempotence(t: ^testing.Test) {
+	t.Equal(SanitizeLinIdent("", "Fallback"), "Fallback")
+	t.Equal(SanitizeLinIdent("valid_1", "Fallback"), "valid_1")
+	t.Equal(SanitizeLinIdent("0abc", "Fallback"), "n_0abc")
+	t.Equal(SanitizeLinIdent("a-b.c", "Fallback"), "a_b_c")
+	t.Equal(SanitizeLinIdent("panic", "Fallback"), "panic_")
+	t.Equal(SanitizeLinIdent("internal", "Fallback"), "internal_")
+	t.Equal(SanitizeLinIdent("asm", "Fallback"), "asm_")
+	t.Equal(SanitizeLinIdent("fixed", "Fallback"), "fixed_")
+	t.Equal(SanitizeLinIdent("recover", "Fallback"), "recover_")
+	t.Equal(SanitizeLinIdent("select", "Fallback"), "select_")
+	t.Equal(SanitizeLinIdent("Self", "Fallback"), "Self_")
+	t.Equal(SanitizeLinIdent("中文!", "Fallback"), "_______")
+
+	t.Equal(SanitizeTsIdent(""), "arg")
+	t.Equal(SanitizeTsIdent("   "), "arg")
+	t.Equal(SanitizeTsIdent("$scope"), "$scope")
+	t.Equal(SanitizeTsIdent("default"), "default_")
+	t.Equal(SanitizeTsIdent("class"), "class_")
+	t.Equal(SanitizeTsIdent("9lives"), "_9lives")
+	t.Equal(SanitizeTsIdent("a-b"), "a_b")
+	t.Assert(IsValidTsBareIdent("$foo_1"))
+	t.Assert(!IsValidTsBareIdent("1foo"))
+	t.Assert(!IsValidTsBareIdent(""))
+	t.Assert(!IsValidTsBareIdent("a-b"))
+
+	t.Equal(SanitizeCIdent(""), "arg")
+	t.Equal(SanitizeCIdent("int"), "int_")
+	t.Equal(SanitizeCIdent("NULL"), "NULL_")
+	t.Equal(SanitizeCIdent("9x"), "_9x")
+	t.Equal(SanitizeCIdent("a$b"), "a_b")
+
+	// Idempotence checks
+	let raws: List[String] = ["", "0x", "class", "int", "panic", "a-b.c", "foo$bar", "___", "中文"]
+	for r in raws {
+		let l1 = SanitizeLinIdent(r, "Item")
+		t.Equal(SanitizeLinIdent(l1, "Item"), l1)
+		let t1 = SanitizeTsIdent(r)
+		t.Equal(SanitizeTsIdent(t1), t1)
+		let c1 = SanitizeCIdent(r)
+		t.Equal(SanitizeCIdent(c1), c1)
+	}
+}
+
+// Simple deterministic LCG for differential testing.
+fun NextRand(var state: U64) -> U64 {
+	state = state * 6364136223846793005u64 + 1442695040888963407u64
+	state >> 16
+}
+
+// Naive reference implementation of PascalCase for differential check.
+fun RefPascal(name: String, seps: String, lowerAcro: Bool, digitPrefix: String, kwSuffix: String, fallback: String) -> String {
+	if name.Len() == 0 {
+		if fallback.Len() == 0 { return name }
+		return fallback
+	}
+	var hasU = false
+	var hasL = false
+	var k: I64 = 0
+	for k < name.Len() {
+		let b = name.ByteAt(k)
+		if b >= b'A' && b <= b'Z' {
+			hasU = true
+		}
+		if b >= b'a' && b <= b'z' {
+			hasL = true
+		}
+		k += 1
+	}
+	let allU = lowerAcro && hasU && !hasL
+	var out = ""
+	var cap = true
+	var i: I64 = 0
+	for i < name.Len() {
+		let b = name.ByteAt(i)
+		var isSep = false
+		var j: I64 = 0
+		for j < seps.Len() {
+			if seps.ByteAt(j) == b {
+				isSep = true
+			}
+			j += 1
+		}
+		if isSep {
+			cap = true
+		} else if cap {
+			out = out + String.FromBytes([ByteToAsciiUpper(b)].AsSlice())
+			cap = false
+		} else if allU {
+			out = out + String.FromBytes([ByteToAsciiLower(b)].AsSlice())
+		} else {
+			out = out + String.FromBytes([b].AsSlice())
+		}
+		i += 1
+	}
+	if out.Len() == 0 {
+		if fallback.Len() == 0 { return name }
+		return fallback
+	}
+	if digitPrefix.Len() > 0 && out.ByteAt(0) >= b'0' && out.ByteAt(0) <= b'9' {
+		out = digitPrefix + out
+	}
+	if kwSuffix.Len() > 0 && IsLinKeyword(out) {
+		out = out + kwSuffix
+	}
+	out
+}
+
+@Test
+fun TestDifferentialCaseHelpers500Random(t: ^testing.Test) {
+	let alphabet: Slice[U8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-./"
+	var seed: U64 = 0x123456789ABCDEF0u64
+	let defOpts = PascalOptions{}
+	let pbOpts = PascalOptions{
+		separators: "_-."
+		lowercaseAcronyms: true
+		digitPrefix: "V"
+		keywordSuffix: "_"
+		fallback: "Unnamed"
+	}
+	let drOpts = PascalOptions{
+		separators: "_"
+		lowercaseAcronyms: false
+		digitPrefix: ""
+		keywordSuffix: ""
+		fallback: ""
+	}
+
+	var iter: I64 = 0
+	for iter < 500 {
+		let len = (NextRand(var seed) % 18u64) as I64
+		let bytes: List[U8] = []
+		var j: I64 = 0
+		for j < len {
+			let idx = (NextRand(var seed) % alphabet.Len() as U64) as I64
+			bytes.Push(alphabet[idx])
+			j += 1
+		}
+		let s = String.FromBytes(bytes.AsSlice())
+		t.Equal(ToPascalCaseWith(s, defOpts), RefPascal(s, defOpts.separators, defOpts.lowercaseAcronyms, defOpts.digitPrefix, defOpts.keywordSuffix, defOpts.fallback))
+		t.Equal(ToPascalCaseWith(s, pbOpts), RefPascal(s, pbOpts.separators, pbOpts.lowercaseAcronyms, pbOpts.digitPrefix, pbOpts.keywordSuffix, pbOpts.fallback))
+		t.Equal(ToPascalCaseWith(s, drOpts), RefPascal(s, drOpts.separators, drOpts.lowercaseAcronyms, drOpts.digitPrefix, drOpts.keywordSuffix, drOpts.fallback))
+
+		// Verify Sanitize* never returns empty and never starts with a digit.
+		let sl = SanitizeLinIdent(s, "Item")
+		t.Assert(sl.Len() > 0)
+		t.Assert(!IsLinKeyword(sl))
+		t.Assert(IsAsciiIdentStartByte(sl.ByteAt(0)))
+
+		let st = SanitizeTsIdent(s)
+		t.Assert(st.Len() > 0)
+		t.Assert(!IsReservedTsKeyword(st))
+		t.Assert(IsValidTsBareIdent(st))
+
+		let sc = SanitizeCIdent(s)
+		t.Assert(sc.Len() > 0)
+		t.Assert(!IsReservedCKeyword(sc))
+
+		iter += 1
+	}
+}

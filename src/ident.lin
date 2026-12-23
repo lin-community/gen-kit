@@ -1,0 +1,281 @@
+//! ASCII byte helpers, keyword tables, and identifier sanitization for Lin, TypeScript, and C code generation.
+
+import std.strings
+
+/// Converts an ASCII uppercase byte (`A..Z`) to lowercase; other bytes are returned unchanged.
+@NoGC
+pub fun ByteToAsciiLower(b: U8) -> U8 {
+	if b >= b'A' && b <= b'Z' { return b + 32u8 }
+	b
+}
+
+/// Converts an ASCII lowercase byte (`a..z`) to uppercase; other bytes are returned unchanged.
+@NoGC
+pub fun ByteToAsciiUpper(b: U8) -> U8 {
+	if b >= b'a' && b <= b'z' { return b - 32u8 }
+	b
+}
+
+/// Returns `true` if `b` is a valid ASCII identifier start byte (`a..z`, `A..Z`, `_`).
+@NoGC
+pub fun IsAsciiIdentStartByte(b: U8) -> Bool {
+	b >= b'a' && b <= b'z' || b >= b'A' && b <= b'Z' || b == b'_'
+}
+
+/// Returns `true` if `b` is a valid ASCII identifier continuation byte (`a..z`, `A..Z`, `0..9`, `_`).
+@NoGC
+pub fun IsAsciiIdentContByte(b: U8) -> Bool {
+	IsAsciiIdentStartByte(b) || b >= b'0' && b <= b'9'
+}
+
+@NoGC
+fun IsTsIdentStartByte(b: U8) -> Bool {
+	IsAsciiIdentStartByte(b) || b == b'$'
+}
+
+@NoGC
+fun IsTsIdentContByte(b: U8) -> Bool {
+	IsTsIdentStartByte(b) || b >= b'0' && b <= b'9'
+}
+
+/// Returns a copy of `s` with ASCII uppercase bytes converted to lowercase.
+/// Returns `s` directly when no byte requires conversion.
+pub fun AsciiLower(s: String) -> String {
+	let bytes = s.Bytes()
+	let n = bytes.Len()
+	var i: I64 = 0
+	for i < n {
+		let b = bytes[i]
+		if b >= b'A' && b <= b'Z' { break }
+		i += 1
+	}
+	if i == n { return s }
+	let sb = StringBuilder.WithCapacity(n)
+	if i > 0 {
+		sb.AppendSlice(bytes[0..i])
+	}
+	for i < n {
+		sb.AppendByte(ByteToAsciiLower(bytes[i]))
+		i += 1
+	}
+	sb.Build()
+}
+
+/// Returns a copy of `s` with ASCII lowercase bytes converted to uppercase.
+/// Returns `s` directly when no byte requires conversion.
+pub fun AsciiUpper(s: String) -> String {
+	let bytes = s.Bytes()
+	let n = bytes.Len()
+	var i: I64 = 0
+	for i < n {
+		let b = bytes[i]
+		if b >= b'a' && b <= b'z' { break }
+		i += 1
+	}
+	if i == n { return s }
+	let sb = StringBuilder.WithCapacity(n)
+	if i > 0 {
+		sb.AppendSlice(bytes[0..i])
+	}
+	for i < n {
+		sb.AppendByte(ByteToAsciiUpper(bytes[i]))
+		i += 1
+	}
+	sb.Build()
+}
+
+/// Returns `true` if `s` is in the canonical 41-word Lin keyword/reserved set
+/// (30 reserved keywords + `true`/`false`/`Self` + contextual `as`/`type`/`where`/`dyn`/`file`
+/// + compatibility superset `extern`/`is`/`while`). Case-sensitive.
+@NoGC
+pub fun IsLinKeyword(s: String) -> Bool {
+	match s {
+		"asm" | "as" | "box" | "break" | "const" | "continue" | "def" | "defer" => true
+		"dyn" | "else" | "enum" | "extern" | "false" | "file" | "fixed" | "for" => true
+		"fun" | "if" | "import" | "in" | "internal" | "is" | "let" | "match" => true
+		"panic" | "pub" | "recover" | "return" | "select" | "self" | "Self" | "spawn" => true
+		"struct" | "trait" | "true" | "try" | "type" | "unsafe" | "var" | "where" => true
+		"while" => true
+		_ => false
+	}
+}
+
+/// Sanitizes `raw` into a valid ASCII Lin identifier (non-empty, does not start with a digit,
+/// and not a Lin keyword). Empty inputs return `fallback`.
+pub fun SanitizeLinIdent(raw: String, fallback: String) -> String {
+	let n = raw.Len()
+	if n == 0 { return fallback }
+	let bytes = raw.Bytes()
+	var clean = true
+	var i: I64 = 0
+	for i < n {
+		let b = bytes[i]
+		if i == 0 {
+			if !IsAsciiIdentStartByte(b) {
+				clean = false
+				break
+			}
+		} else if !IsAsciiIdentContByte(b) {
+			clean = false
+			break
+		}
+		i += 1
+	}
+	if clean {
+		if IsLinKeyword(raw) { return raw + "_" }
+		return raw
+	}
+	let sb = StringBuilder.WithCapacity(n + 2)
+	i = 0
+	for i < n {
+		let b = bytes[i]
+		if i == 0 && b >= b'0' && b <= b'9' {
+			sb.Append("n_")
+			sb.AppendByte(b)
+		} else if IsAsciiIdentContByte(b) {
+			sb.AppendByte(b)
+		} else {
+			sb.AppendByte(b'_')
+		}
+		i += 1
+	}
+	var out = sb.Build()
+	if out.Len() == 0 { return fallback }
+	if IsLinKeyword(out) {
+		out = out + "_"
+	}
+	out
+}
+
+/// Returns `true` if `ident` is a JavaScript or TypeScript reserved keyword
+/// or strict-mode restricted binding name (48 keywords).
+@NoGC
+pub fun IsReservedTsKeyword(ident: String) -> Bool {
+	match ident {
+		"arguments" | "await" | "break" | "case" | "catch" | "class" | "const" | "continue" => true
+		"debugger" | "default" | "delete" | "do" | "else" | "enum" | "eval" | "export" => true
+		"extends" | "false" | "finally" | "for" | "function" | "if" | "implements" | "import" => true
+		"in" | "instanceof" | "interface" | "let" | "new" | "null" | "package" | "private" => true
+		"protected" | "public" | "return" | "static" | "super" | "switch" | "this" | "throw" => true
+		"true" | "try" | "typeof" | "var" | "void" | "while" | "with" | "yield" => true
+		_ => false
+	}
+}
+
+/// Returns `true` if `s` is a valid non-empty ASCII TypeScript bare identifier (allows `$`).
+@NoGC
+pub fun IsValidTsBareIdent(s: String) -> Bool {
+	let n = s.Len()
+	if n == 0 { return false }
+	if !IsTsIdentStartByte(s.ByteAt(0)) { return false }
+	var i: I64 = 1
+	for i < n {
+		if !IsTsIdentContByte(s.ByteAt(i)) { return false }
+		i += 1
+	}
+	true
+}
+
+/// Sanitizes `ident` into a valid TypeScript / ArkTS binding identifier (allows `$`).
+/// Leading digits are prefixed with `_`; JS/TS reserved words receive a `_` suffix;
+/// empty/whitespace-only inputs return `"arg"`.
+pub fun SanitizeTsIdent(ident: String) -> String {
+	let raw = ident.Trim()
+	let n = raw.Len()
+	if n == 0 { return "arg" }
+	if IsValidTsBareIdent(raw) {
+		if IsReservedTsKeyword(raw) { return raw + "_" }
+		return raw
+	}
+	let sb = StringBuilder.WithCapacity(n + 1)
+	var i: I64 = 0
+	for i < n {
+		let b = raw.ByteAt(i)
+		if i == 0 {
+			if IsTsIdentStartByte(b) {
+				sb.AppendByte(b)
+			} else if b >= b'0' && b <= b'9' {
+				sb.AppendByte(b'_')
+				sb.AppendByte(b)
+			} else {
+				sb.AppendByte(b'_')
+			}
+		} else {
+			if IsTsIdentContByte(b) {
+				sb.AppendByte(b)
+			} else {
+				sb.AppendByte(b'_')
+			}
+		}
+		i += 1
+	}
+	let cleaned = sb.Build()
+	if IsReservedTsKeyword(cleaned) { return cleaned + "_" }
+	cleaned
+}
+
+/// Returns `true` if `ident` is a reserved C keyword (including `bool`, `true`, `false`, `NULL`).
+@NoGC
+pub fun IsReservedCKeyword(ident: String) -> Bool {
+	match ident {
+		"auto" | "break" | "case" | "char" | "const" | "continue" | "default" | "do" => true
+		"double" | "else" | "enum" | "extern" | "float" | "for" | "goto" | "if" => true
+		"inline" | "int" | "long" | "register" | "restrict" | "return" | "short" | "signed" => true
+		"sizeof" | "static" | "struct" | "switch" | "typedef" | "union" | "unsigned" | "void" => true
+		"volatile" | "while" | "bool" | "true" | "false" | "NULL" => true
+		_ => false
+	}
+}
+
+/// Sanitizes `raw` into a valid ASCII C identifier.
+/// Leading digits are prefixed with `_`; reserved C keywords receive a `_` suffix;
+/// empty/whitespace-only inputs return `"arg"`.
+pub fun SanitizeCIdent(raw: String) -> String {
+	let trimmed = raw.Trim()
+	let n = trimmed.Len()
+	if n == 0 { return "arg" }
+	var clean = true
+	var i: I64 = 0
+	for i < n {
+		let b = trimmed.ByteAt(i)
+		if i == 0 {
+			if !IsAsciiIdentStartByte(b) {
+				clean = false
+				break
+			}
+		} else if !IsAsciiIdentContByte(b) {
+			clean = false
+			break
+		}
+		i += 1
+	}
+	if clean {
+		if IsReservedCKeyword(trimmed) { return trimmed + "_" }
+		return trimmed
+	}
+	let sb = StringBuilder.WithCapacity(n + 1)
+	i = 0
+	for i < n {
+		let b = trimmed.ByteAt(i)
+		if i == 0 {
+			if IsAsciiIdentStartByte(b) {
+				sb.AppendByte(b)
+			} else if b >= b'0' && b <= b'9' {
+				sb.AppendByte(b'_')
+				sb.AppendByte(b)
+			} else {
+				sb.AppendByte(b'_')
+			}
+		} else {
+			if IsAsciiIdentContByte(b) {
+				sb.AppendByte(b)
+			} else {
+				sb.AppendByte(b'_')
+			}
+		}
+		i += 1
+	}
+	let cleaned = sb.Build()
+	if IsReservedCKeyword(cleaned) { return cleaned + "_" }
+	cleaned
+}
