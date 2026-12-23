@@ -1,7 +1,7 @@
 [package]
 name = "gen-kit"
-version = "0.1.0"
-lin = ">=0.20.0"
+version = "0.1.1"
+lin = ">=0.21.0"
 entry = "src"
 description = "Pure-Lin deterministic source-code writer, escaping, casing, and identifier/keyword helpers for std.gen generators."
 description_zh = "面向 std.gen 生成器的纯 Lin 确定性源码写入、转义、大小写与标识符/关键字工具库。"
