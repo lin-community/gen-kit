@@ -1,0 +1,58 @@
+# Lin Programming Language — LLM Reference (lin 0.21.0)
+
+> Auto-generated directly from the compiler's embedded prelude SSOT and source ASTs (`lin doc --format llms`).
+
+## Syntax & Anti-Hallucination Quick Reference
+- **Declarations**: `fun Name(a: I64, b: String) -> I64 { ... }`, `let x = 1` (immutable), `var y = 2` (mutable), `const N = 10`. Visibility: `pub`, `internal`, or private by default. No `fn`, `mut`, `:=`, or mandatory semicolons.
+- **Methods & Traits**: `def Point { pub fun Len(self) -> F64 { ... }; pub fun Move(var self, dx: F64) { ... } }` and `def Point: ToString { ... }` (use `def`, NOT `impl`).
+- **Types & Generics**: `I8/I16/I32/I64/I128/ISize`, `U8/U16/U32/U64/U128/USize`, `F16/F32/F64`, `Bool`, `Char`, `String`, `Unit` (`F16`/`I128`/`U128` are non-FFI-safe across `@Extern`/`@Export`). Generics use brackets: `List[T]`, `Map[K, V]`, `Set[T]`, `?T` (`Option[T]`), `T ! E` (`Result[T, E]`), `^T` (heap ref), `*T` (unsafe raw ptr).
+- **Literals & Strings**: list `[1, 2]`, map `["k": 1]`, empty map `[:]`, struct `Point{ x: 1; y: 2 }` (separate inline fields with `;` or newlines, NOT `,`), byte literal `b'a'`, string interpolation `"hi ${name}"`, multiline indent-stripped `"""..."""` (content begins on next line), and raw strings `#"no "escape""#` / `#"""..."""#`.
+- **Control Flow**: `if cond { ... } else { ... }`, `if let .Some(v) = opt { ... }`, `for x in xs { ... }`, `for cond { ... }` (NO `while` keyword), `match v { .Ok(x) => x; .Err(e) => ... }`, `defer { ... }`.
+- **Error Handling**: `Result[T, E]` is written `T ! E` with `.Ok(v)` / `.Err(e)`. Propagate errors with prefix `try expr` (NOT postfix `?`). Coalesce `?T` with `opt ?? fallback`.
+- **Concurrency**: `let tk = spawn { ... }; tk.Join()`, `Channel[T].New(cap)` (`ch <- v`, `<-ch`), `Mutex[T].New(init)` (`.With[R]((st) => ...)` / `.Get()` / `.Set(v)`).
+- **Attributes & Testing**: `@Test fun TestFoo(t: ^testing.Test)`, `@Bench fun BenchFoo(b: ^testing.Bench)`, `@Derive(.Ord, .ToString)`, `@When(BuildTarget.OS == .Windows)`, `@file:When(...)`, `@Embed("file")`, `@Extern("sym", abi: "c")`.
+- **Machine-Readable CLI**: `lin check --format json`, `lin build --format json`, `lin test --format json`, `lin inspect --format json`, `lin targets --format json`, `lin doc --format llms`, `lin mcp`.
+
+## Module `src`
+Deterministic ASCII identifier casing conversions for code generators.
+- `pub struct PascalOptions { pub separators: String pub lowercaseAcronyms: Bool pub digitPrefix: String pub keywordSuffix: String pub fallback: String }` — Configuration options for `ToPascalCaseWith`.
+- `pub struct CamelOptions { pub separators: String pub acronymAware: Bool pub lowercaseAcronyms: Bool pub lowercaseSeparatedTail: Bool pub digitPrefix: String pub keywordSuffix: String pub fallback: String }` — Configuration options for `ToCamelCaseWith`.
+- `pub fun ToPascalCaseWith(name: String, opts: PascalOptions) -> String` — Converts `name` into `PascalCase` using the supplied `PascalOptions`.
+- `pub fun ToPascalCase(name: String) -> String` — Converts `name` into `PascalCase` using default `PascalOptions`.
+- `pub fun ToCamelCaseWith(name: String, opts: CamelOptions) -> String` — Converts `name` into `camelCase` using the supplied `CamelOptions`.
+- `pub fun ToCamelCase(name: String) -> String` — Converts `name` into `camelCase` using default `CamelOptions`.
+- `pub fun ToSnakeCase(raw: String) -> String` — Converts `PascalCase` or `camelCase` identifiers to `snake_case` (e.g. `TakeDamage` -> `take_damage`).
+- `pub fun ToKebabCase(s: String) -> String` — Converts a `camelCase`, `PascalCase`, acronym (`HTTPServer`), or `snake_case` identifier to `kebab-case`.
+- `pub fun ToUpperSnake(s: String) -> String` — Converts a field name to `UPPER_SNAKE_CASE`, collapsing repeated separators
+- `pub fun ToUpperSnakeCase(name: String) -> String` — Converts a `PascalCase` or `snake_case` identifier into `UPPER_SNAKE_CASE`
+- `pub fun AppendEscapedLinString(var sb: StringBuilder, s: String)` — Appends the escaped body of `s` (without surrounding quotes) for a Lin double-quoted string literal.
+- `pub fun EscapeLinString(s: String) -> String` — Escapes `s` for embedding inside a double-quoted Lin string literal.
+- `pub fun AppendQuotedLinString(var sb: StringBuilder, s: String)` — Appends `s` wrapped in double quotes and escaped for a Lin double-quoted string literal.
+- `pub fun QuoteLinString(s: String) -> String` — Quotes and escapes `s` as a valid double-quoted Lin string literal.
+- `pub fun EscapeTsString(s: String) -> String` — Escapes a string for emission inside a double-quoted TypeScript/JavaScript string literal.
+- `pub fun SanitizeJsDocText(s: String) -> String` — Normalizes a JSDoc/deprecation comment body: CRLF/CR and U+2028/U+2029 become `\n`,
+- `pub fun ByteToAsciiLower(b: U8) -> U8` — Converts an ASCII uppercase byte (`A..Z`) to lowercase; other bytes are returned unchanged.
+- `pub fun ByteToAsciiUpper(b: U8) -> U8` — Converts an ASCII lowercase byte (`a..z`) to uppercase; other bytes are returned unchanged.
+- `pub fun IsAsciiIdentStartByte(b: U8) -> Bool` — Returns `true` if `b` is a valid ASCII identifier start byte (`a..z`, `A..Z`, `_`).
+- `pub fun IsAsciiIdentContByte(b: U8) -> Bool` — Returns `true` if `b` is a valid ASCII identifier continuation byte (`a..z`, `A..Z`, `0..9`, `_`).
+- `pub fun AsciiLower(s: String) -> String` — Returns a copy of `s` with ASCII uppercase bytes converted to lowercase.
+- `pub fun AsciiUpper(s: String) -> String` — Returns a copy of `s` with ASCII lowercase bytes converted to uppercase.
+- `pub fun IsLinKeyword(s: String) -> Bool` — Returns `true` if `s` is in the canonical 41-word Lin keyword/reserved set
+- `pub fun SanitizeLinIdent(raw: String, fallback: String) -> String` — Sanitizes `raw` into a valid ASCII Lin identifier (non-empty, does not start with a digit,
+- `pub fun IsReservedTsKeyword(ident: String) -> Bool` — Returns `true` if `ident` is a JavaScript or TypeScript reserved keyword
+- `pub fun IsValidTsBareIdent(s: String) -> Bool` — Returns `true` if `s` is a valid non-empty ASCII TypeScript bare identifier (allows `$`).
+- `pub fun SanitizeTsIdent(ident: String) -> String` — Sanitizes `ident` into a valid TypeScript / ArkTS binding identifier (allows `$`).
+- `pub fun IsReservedCKeyword(ident: String) -> Bool` — Returns `true` if `ident` is a reserved C keyword (including `bool`, `true`, `false`, `NULL`).
+- `pub fun SanitizeCIdent(raw: String) -> String` — Sanitizes `raw` into a valid ASCII C identifier.
+- `pub struct CodeWriter { /* private fields */ }` — Indentation-aware deterministic Lin source code writer.
+- `pub fun CodeWriter.New() -> CodeWriter` — Creates a new empty `CodeWriter` with default capacity (1024 bytes) at zero indentation.
+- `pub fun CodeWriter.WithCapacity(cap: I64) -> CodeWriter` — Creates a new empty `CodeWriter` with an initial capacity hint in bytes.
+- `pub fun CodeWriter.Indent(var self)` — Increases indentation by one tab stop.
+- `pub fun CodeWriter.Dedent(var self)` — Decreases indentation by one tab stop (clamped at 0).
+- `pub fun CodeWriter.Line(var self, text: String)` — Appends a single line indented by the current tab depth, followed by `\n`.
+- `pub fun CodeWriter.Blank(var self)` — Appends an empty newline.
+- `pub fun CodeWriter.LineParts(var self, parts: List[String])` — Appends current indentation tabs followed by raw chunks and a trailing `\n`
+- `pub fun CodeWriter.Raw(var self, text: String)` — Appends raw text without indentation or trailing newline.
+- `pub fun CodeWriter.Len(self) -> I64` — Returns the current byte length of written code.
+- `pub fun CodeWriter.Build(self) -> String` — Builds and returns the accumulated source string.
+
