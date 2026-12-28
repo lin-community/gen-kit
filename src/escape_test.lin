@@ -4,9 +4,15 @@ import std.strings
 import std.testing
 
 fun HexNibble(b: U8) -> I64 {
-	if b >= b'0' && b <= b'9' { return (b - b'0') as I64 }
-	if b >= b'a' && b <= b'f' { return (b - b'a') as I64 + 10 }
-	if b >= b'A' && b <= b'F' { return (b - b'A') as I64 + 10 }
+	if b >= b'0' && b <= b'9' {
+		return (b - b'0') as I64
+	}
+	if b >= b'a' && b <= b'f' {
+		return (b - b'a') as I64 + 10
+	}
+	if b >= b'A' && b <= b'F' {
+		return (b - b'A') as I64 + 10
+	}
 	-1
 }
 
@@ -22,7 +28,9 @@ fun UnescapeLinRef(s: String) -> ?List[U8] {
 			i += 1
 			continue
 		}
-		if i + 1 >= n { return .None }
+		if i + 1 >= n {
+			return .None
+		}
 		let nxt = s.ByteAt(i + 1)
 		if nxt == b'"' {
 			out.Push(b'"')
@@ -43,11 +51,15 @@ fun UnescapeLinRef(s: String) -> ?List[U8] {
 			out.Push(b'$')
 			i += 2
 		} else if nxt == b'x' {
-			if i + 3 >= n { return .None }
+			if i + 3 >= n {
+				return .None
+			}
 			let hi = HexNibble(s.ByteAt(i + 2))
 			let lo = HexNibble(s.ByteAt(i + 3))
-			if hi < 0 || lo < 0 { return .None }
-			out.Push((hi << 4 | lo) as U8)
+			if hi < 0 || lo < 0 {
+				return .None
+			}
+			out.Push(((hi << 4) | lo) as U8)
 			i += 4
 		} else {
 			return .None
@@ -65,19 +77,25 @@ fun TestLinEscapeConsumerVectors(t: ^testing.Test) {
 	t.Equal(EscapeLinString("\${HOME}"), "\\" + dollar + "{HOME}")
 	t.Equal(EscapeLinString("\${expr}"), "\\" + dollar + "{expr}")
 	t.Equal(EscapeLinString(dollar), "\\" + dollar)
-	t.Equal(EscapeLinString("a\\b\"c\nd\te\r"), "a\\\\b\\\"c\\nd\\te\\r")
+	t.Equal(EscapeLinString("a\\b\"c\nd\te\r"), #"a\\b\"c\nd\te\r"#)
 	t.Equal(EscapeLinString("a\${x}b\ny"), "a\\" + dollar + "{x}b\\ny")
 
 	// From derive/src/derive_test.lin:136-142
-	t.Equal(QuoteLinString("alice"), "\"alice\"")
-	t.Equal(QuoteLinString(dollar + "{expr}"), "\"\\\${expr}\"")
-	t.Equal(QuoteLinString(dollar + "{HOME}"), "\"\\\${HOME}\"")
-	t.Equal(QuoteLinString(dollar), "\"\\$\"")
-	t.Equal(QuoteLinString("cost: $5"), "\"cost: \\$5\"")
-	t.Equal(QuoteLinString("a\"b\\c\nd\re\tf"), "\"a\\\"b\\\\c\\nd\\re\\tf\"")
+	t.Equal(QuoteLinString("alice"), #""alice""#)
+	t.Equal(QuoteLinString(dollar + "{expr}"), #""\${expr}""#)
+	t.Equal(QuoteLinString(dollar + "{HOME}"), #""\${HOME}""#)
+	t.Equal(QuoteLinString(dollar), #""\$""#)
+	t.Equal(QuoteLinString("cost: $5"), #""cost: \$5""#)
+	t.Equal(QuoteLinString("a\"b\\c\nd\re\tf"), #""a\"b\\c\nd\re\tf""#)
 
 	// Append* matches string-returning versions byte-for-byte (godot/protobuf contract).
-	let inputs: List[String] = ["", "plain", "hello \"world\" \\ \n\r\t\${x}", "\0\x01\x1F\x7F", "你好世界🚀"]
+	let inputs: List[String] = [
+		"",
+		"plain",
+		"hello \"world\" \\ \n\r\t\${x}",
+		"\0\x01\x1F\x7F",
+		"你好世界🚀",
+	]
 	for s in inputs {
 		var sbEsc = StringBuilder.New()
 		AppendEscapedLinString(var sbEsc, s)
@@ -105,7 +123,7 @@ fun TestLinEscapeAllControlBytesAndUtf8Roundtrip(t: ^testing.Test) {
 	for i < esc.Len() {
 		let ch = esc.ByteAt(i)
 		t.Assert(ch >= 0x20u8 && ch != 0x7Fu8, "control byte leaked at " + i.ToString())
-		t.Assert(ch != b'"' && ch != b'$' || i > 0 && esc.ByteAt(i - 1) == b'\\', "unescaped special byte")
+		t.Assert((ch != b'"' && ch != b'$') || (i > 0 && esc.ByteAt(i - 1) == b'\\'), "unescaped special byte")
 		i += 1
 	}
 	// Specific C0/DEL encodings use lowercase \xhh.
@@ -118,8 +136,8 @@ fun TestLinEscapeAllControlBytesAndUtf8Roundtrip(t: ^testing.Test) {
 	t.Assert(esc.Contains("\\r"))
 	t.Assert(esc.Contains("\\t"))
 	t.Assert(esc.Contains("\\$"))
-	t.Assert(esc.Contains("\\\""))
-	t.Assert(esc.Contains("\\\\"))
+	t.Assert(esc.Contains(#"\""#))
+	t.Assert(esc.Contains(#"\\"#))
 
 	match UnescapeLinRef(esc) {
 		.Some(dec) => {
@@ -142,14 +160,14 @@ fun TestLinEscapeAllControlBytesAndUtf8Roundtrip(t: ^testing.Test) {
 fun TestTsEscapeAndJsDocSanitize(t: ^testing.Test) {
 	t.Equal(EscapeTsString(""), "")
 	t.Equal(EscapeTsString("plain `tick` \${keep}"), "plain `tick` \${keep}")
-	t.Equal(EscapeTsString("a\"b\\c\nd\re\tf"), "a\\\"b\\\\c\\nd\\re\\tf")
-	t.Equal(EscapeTsString("\x08\x0C\0\x1F\x7F"), "\\b\\f\\u0000\\u001f\\u007f")
+	t.Equal(EscapeTsString("a\"b\\c\nd\re\tf"), #"a\"b\\c\nd\re\tf"#)
+	t.Equal(EscapeTsString("\x08\x0C\0\x1F\x7F"), #"\b\f\u0000\u001f\u007f"#)
 	// C1 control U+0085 (0xC2 0x85) and U+009F (0xC2 0x9F)
-	t.Equal(EscapeTsString(""), "\\u0085\\u009f")
+	t.Equal(EscapeTsString(""), #"\u0085\u009f"#)
 	// U+00A0 (0xC2 0xA0) is non-control, preserved verbatim
 	t.Equal(EscapeTsString(" "), " ")
 	// U+2028 / U+2029 line/paragraph separators
-	t.Equal(EscapeTsString("  "), "\\u2028\\u2029")
+	t.Equal(EscapeTsString("  "), #"\u2028\u2029"#)
 	t.Equal(EscapeTsString("中文"), "中文")
 
 	// JSDoc sanitization
@@ -164,7 +182,7 @@ fun TestTsEscapeAndJsDocSanitize(t: ^testing.Test) {
 @Test
 fun TestEscapeLargePayloadsAndStress100k(t: ^testing.Test) {
 	// 64 KiB plain + special
-	var sb = StringBuilder.WithCapacity(65536)
+	let sb = StringBuilder.WithCapacity(65536)
 	var i: I64 = 0
 	for i < 1024 {
 		sb.Append("abcdefghijklmnopqrstuvwxyz0123456789_ABCDEFGHIJKLMNOPQRSTUVWXYZ_")
@@ -175,7 +193,7 @@ fun TestEscapeLargePayloadsAndStress100k(t: ^testing.Test) {
 	t.Equal(EscapeLinString(plain64k), plain64k)
 
 	// 1 MiB with periodic special bytes
-	var sbBig = StringBuilder.WithCapacity(1048576)
+	let sbBig = StringBuilder.WithCapacity(1048576)
 	i = 0
 	for i < 16384 {
 		sbBig.Append("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abc\n\"$")
@@ -187,7 +205,13 @@ fun TestEscapeLargePayloadsAndStress100k(t: ^testing.Test) {
 	t.Equal(bigEsc.Len(), 1048576 + 16384 * 3)
 
 	// 100k escape/case iterations verifying invariants.
-	let samples: List[String] = ["plain_key_name", "value_with_\${x}", "Hello\"World", "HTTPServer", "snake_case_id"]
+	let samples: List[String] = [
+		"plain_key_name",
+		"value_with_\${x}",
+		"Hello\"World",
+		"HTTPServer",
+		"snake_case_id",
+	]
 	var acc: I64 = 0
 	i = 0
 	for i < 100000 {

@@ -6,7 +6,16 @@ import std.testing
 // Placed first per C19 (--race allocation-sensitive ordering).
 @Test
 fun TestConcurrentHelpersNoRace(t: ^testing.Test) {
-	let samples: List[String] = ["plain_ident_name", "HTTPGetResponse", "default", "Cost: \${HOME}\n\t\"quoted\"\\end", "line1\r\n*/ danger   end", "123_start.name", "struct", "STATUS_ACTIVE"]
+	let samples: List[String] = [
+		"plain_ident_name",
+		"HTTPGetResponse",
+		"default",
+		"Cost: \${HOME}\n\t\"quoted\"\\end",
+		"line1\r\n*/ danger   end",
+		"123_start.name",
+		"struct",
+		"STATUS_ACTIVE",
+	]
 	let workers: List[Task[I64]] = []
 	var w: I64 = 0
 	for w < 6 {
@@ -87,12 +96,20 @@ fun TestCodeWriterBehavior(t: ^testing.Test) {
 
 @Test
 fun TestIsLinKeywordCanonical41(t: ^testing.Test) {
-	let keywords: List[String] = ["asm", "as", "box", "break", "const", "continue", "def", "defer", "dyn", "else", "enum", "extern", "false", "file", "fixed", "for", "fun", "if", "import", "in", "internal", "is", "let", "match", "panic", "pub", "recover", "return", "select", "self", "Self", "spawn", "struct", "trait", "true", "try", "type", "unsafe", "var", "where", "while"]
+	let keywords: List[String] = [
+		"asm", "as", "box", "break", "const", "continue", "def", "defer", "dyn", "else", "enum",
+		"extern", "false", "file", "fixed", "for", "fun", "if", "import", "in", "internal", "is",
+		"let", "match", "panic", "pub", "recover", "return", "select", "self", "Self", "spawn",
+		"struct", "trait", "true", "try", "type", "unsafe", "var", "where", "while",
+	]
 	t.Equal(keywords.Len(), 41)
 	for kw in keywords {
 		t.Assert(IsLinKeyword(kw), "expected keyword: " + kw)
 	}
-	let nonKeywords: List[String] = ["", "null", "nil", "none", "none_", "String", "Type", "where_", "asm_", "PANIC", "True", "False", "Match", "self_", "Self_", "foo", "def1"]
+	let nonKeywords: List[String] = [
+		"", "null", "nil", "none", "none_", "String", "Type", "where_", "asm_", "PANIC", "True",
+		"False", "Match", "self_", "Self_", "foo", "def1",
+	]
 	for nk in nonKeywords {
 		t.Assert(!IsLinKeyword(nk), "expected non-keyword: " + nk)
 	}
@@ -100,7 +117,13 @@ fun TestIsLinKeywordCanonical41(t: ^testing.Test) {
 
 @Test
 fun TestTsAndCKeywordTables(t: ^testing.Test) {
-	let tsKeywords: List[String] = ["arguments", "await", "break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete", "do", "else", "enum", "eval", "export", "extends", "false", "finally", "for", "function", "if", "implements", "import", "in", "instanceof", "interface", "let", "new", "null", "package", "private", "protected", "public", "return", "static", "super", "switch", "this", "throw", "true", "try", "typeof", "var", "void", "while", "with", "yield"]
+	let tsKeywords: List[String] = [
+		"arguments", "await", "break", "case", "catch", "class", "const", "continue", "debugger",
+		"default", "delete", "do", "else", "enum", "eval", "export", "extends", "false", "finally",
+		"for", "function", "if", "implements", "import", "in", "instanceof", "interface", "let",
+		"new", "null", "package", "private", "protected", "public", "return", "static", "super",
+		"switch", "this", "throw", "true", "try", "typeof", "var", "void", "while", "with", "yield",
+	]
 	t.Equal(tsKeywords.Len(), 48)
 	for kw in tsKeywords {
 		t.Assert(IsReservedTsKeyword(kw), "expected TS keyword: " + kw)
@@ -108,7 +131,12 @@ fun TestTsAndCKeywordTables(t: ^testing.Test) {
 	t.Assert(!IsReservedTsKeyword("default_"))
 	t.Assert(!IsReservedTsKeyword("myVar"))
 
-	let cKeywords: List[String] = ["auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else", "enum", "extern", "float", "for", "goto", "if", "inline", "int", "long", "register", "restrict", "return", "short", "signed", "sizeof", "static", "struct", "switch", "typedef", "union", "unsigned", "void", "volatile", "while", "bool", "true", "false", "NULL"]
+	let cKeywords: List[String] = [
+		"auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else",
+		"enum", "extern", "float", "for", "goto", "if", "inline", "int", "long", "register",
+		"restrict", "return", "short", "signed", "sizeof", "static", "struct", "switch", "typedef",
+		"union", "unsigned", "void", "volatile", "while", "bool", "true", "false", "NULL",
+	]
 	t.Equal(cKeywords.Len(), 38)
 	for kw in cKeywords {
 		t.Assert(IsReservedCKeyword(kw), "expected C keyword: " + kw)

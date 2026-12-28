@@ -152,7 +152,9 @@ fun TestSanitizeIdentEdgeCasesAndIdempotence(t: ^testing.Test) {
 	t.Equal(SanitizeCIdent("a$b"), "a_b")
 
 	// Idempotence checks
-	let raws: List[String] = ["", "0x", "class", "int", "panic", "a-b.c", "foo$bar", "___", "中文"]
+	let raws: List[String] = [
+		"", "0x", "class", "int", "panic", "a-b.c", "foo$bar", "___", "中文",
+	]
 	for r in raws {
 		let l1 = SanitizeLinIdent(r, "Item")
 		t.Equal(SanitizeLinIdent(l1, "Item"), l1)
@@ -170,9 +172,18 @@ fun NextRand(var state: U64) -> U64 {
 }
 
 // Naive reference implementation of PascalCase for differential check.
-fun RefPascal(name: String, seps: String, lowerAcro: Bool, digitPrefix: String, kwSuffix: String, fallback: String) -> String {
+fun RefPascal(
+	name: String,
+	seps: String,
+	lowerAcro: Bool,
+	digitPrefix: String,
+	kwSuffix: String,
+	fallback: String,
+) -> String {
 	if name.Len() == 0 {
-		if fallback.Len() == 0 { return name }
+		if fallback.Len() == 0 {
+			return name
+		}
 		return fallback
 	}
 	var hasU = false
@@ -215,7 +226,9 @@ fun RefPascal(name: String, seps: String, lowerAcro: Bool, digitPrefix: String, 
 		i += 1
 	}
 	if out.Len() == 0 {
-		if fallback.Len() == 0 { return name }
+		if fallback.Len() == 0 {
+			return name
+		}
 		return fallback
 	}
 	if digitPrefix.Len() > 0 && out.ByteAt(0) >= b'0' && out.ByteAt(0) <= b'9' {
@@ -258,9 +271,30 @@ fun TestDifferentialCaseHelpers500Random(t: ^testing.Test) {
 			j += 1
 		}
 		let s = String.FromBytes(bytes.AsSlice())
-		t.Equal(ToPascalCaseWith(s, defOpts), RefPascal(s, defOpts.separators, defOpts.lowercaseAcronyms, defOpts.digitPrefix, defOpts.keywordSuffix, defOpts.fallback))
-		t.Equal(ToPascalCaseWith(s, pbOpts), RefPascal(s, pbOpts.separators, pbOpts.lowercaseAcronyms, pbOpts.digitPrefix, pbOpts.keywordSuffix, pbOpts.fallback))
-		t.Equal(ToPascalCaseWith(s, drOpts), RefPascal(s, drOpts.separators, drOpts.lowercaseAcronyms, drOpts.digitPrefix, drOpts.keywordSuffix, drOpts.fallback))
+		t.Equal(ToPascalCaseWith(s, defOpts), RefPascal(
+			s,
+			defOpts.separators,
+			defOpts.lowercaseAcronyms,
+			defOpts.digitPrefix,
+			defOpts.keywordSuffix,
+			defOpts.fallback,
+		))
+		t.Equal(ToPascalCaseWith(s, pbOpts), RefPascal(
+			s,
+			pbOpts.separators,
+			pbOpts.lowercaseAcronyms,
+			pbOpts.digitPrefix,
+			pbOpts.keywordSuffix,
+			pbOpts.fallback,
+		))
+		t.Equal(ToPascalCaseWith(s, drOpts), RefPascal(
+			s,
+			drOpts.separators,
+			drOpts.lowercaseAcronyms,
+			drOpts.digitPrefix,
+			drOpts.keywordSuffix,
+			drOpts.fallback,
+		))
 
 		// Verify Sanitize* never returns empty and never starts with a digit.
 		let sl = SanitizeLinIdent(s, "Item")

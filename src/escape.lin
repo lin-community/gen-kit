@@ -14,7 +14,9 @@ fun FindFirstLinEscape(bytes: Slice[U8]) -> I64 {
 	let n = bytes.Len()
 	var i: I64 = 0
 	for i < n {
-		if NeedsLinEscapeByte(bytes[i]) { return i }
+		if NeedsLinEscapeByte(bytes[i]) {
+			return i
+		}
 		i += 1
 	}
 	n
@@ -22,13 +24,13 @@ fun FindFirstLinEscape(bytes: Slice[U8]) -> I64 {
 
 fun AppendHexX2(var sb: StringBuilder, v: I64) {
 	sb.Append("\\x")
-	sb.AppendByte(HEX_LOWER_DIGITS[v >> 4 & 15])
+	sb.AppendByte(HEX_LOWER_DIGITS[(v >> 4) & 15])
 	sb.AppendByte(HEX_LOWER_DIGITS[v & 15])
 }
 
 fun AppendHexU00(var sb: StringBuilder, v: I64) {
 	sb.Append("\\u00")
-	sb.AppendByte(HEX_LOWER_DIGITS[v >> 4 & 15])
+	sb.AppendByte(HEX_LOWER_DIGITS[(v >> 4) & 15])
 	sb.AppendByte(HEX_LOWER_DIGITS[v & 15])
 }
 
@@ -47,9 +49,9 @@ fun AppendEscapedLinBytes(var sb: StringBuilder, bytes: Slice[U8], startIdx: I64
 				sb.AppendSlice(bytes[segStart..i])
 			}
 			if b == b'"' {
-				sb.Append("\\\"")
+				sb.Append(#"\""#)
 			} else if b == b'\\' {
-				sb.Append("\\\\")
+				sb.Append(#"\\"#)
 			} else if b == b'\n' {
 				sb.Append("\\n")
 			} else if b == b'\r' {
@@ -92,7 +94,9 @@ pub fun EscapeLinString(s: String) -> String {
 	let bytes = s.Bytes()
 	let n = bytes.Len()
 	let first = FindFirstLinEscape(bytes)
-	if first == n { return s }
+	if first == n {
+		return s
+	}
 	var sb = StringBuilder.WithCapacity(n + 8)
 	AppendEscapedLinBytes(var sb, bytes, first)
 	sb.Build()
@@ -118,14 +122,18 @@ fun NeedsTsEscape(s: String) -> Bool {
 	var i: I64 = 0
 	for i < n {
 		let b = s.ByteAt(i)
-		if b == b'"' || b == b'\\' || b == b'\n' || b == b'\r' || b == b'\t' || b == 8u8 || b == 12u8 || b < 0x20u8 || b == 0x7Fu8 {
+		if b == b'"' || b == b'\\' || b == b'\n' || b == b'\r' || b == b'\t' || b == 8u8 ||
+				b == 12u8 || b < 0x20u8 || b == 0x7Fu8 {
 			return true
 		}
 		if b == 0xC2u8 && i + 1 < n {
 			let b2 = s.ByteAt(i + 1)
-			if b2 >= 0x80u8 && b2 <= 0x9Fu8 { return true }
+			if b2 >= 0x80u8 && b2 <= 0x9Fu8 {
+				return true
+			}
 		}
-		if b == 0xE2u8 && i + 2 < n && s.ByteAt(i + 1) == 0x80u8 && (s.ByteAt(i + 2) == 0xA8u8 || s.ByteAt(i + 2) == 0xA9u8) {
+		if b == 0xE2u8 && i + 2 < n && s.ByteAt(i + 1) == 0x80u8 &&
+				(s.ByteAt(i + 2) == 0xA8u8 || s.ByteAt(i + 2) == 0xA9u8) {
 			return true
 		}
 		i += 1
@@ -139,17 +147,22 @@ fun NeedsJsDocSanitize(s: String) -> Bool {
 	var i: I64 = 0
 	for i < n {
 		let b = s.ByteAt(i)
-		if b == b'\r' || b == b'*' && i + 1 < n && s.ByteAt(i + 1) == b'/' {
+		if b == b'\r' || (b == b'*' && i + 1 < n && s.ByteAt(i + 1) == b'/') {
 			return true
 		}
-		if b == 0xE2u8 && i + 2 < n && s.ByteAt(i + 1) == 0x80u8 && (s.ByteAt(i + 2) == 0xA8u8 || s.ByteAt(i + 2) == 0xA9u8) {
+		if b == 0xE2u8 && i + 2 < n && s.ByteAt(i + 1) == 0x80u8 &&
+				(s.ByteAt(i + 2) == 0xA8u8 || s.ByteAt(i + 2) == 0xA9u8) {
 			return true
 		}
 		if b == 0xC2u8 && i + 1 < n {
 			let b2 = s.ByteAt(i + 1)
-			if b2 >= 0x80u8 && b2 <= 0x9Fu8 { return true }
+			if b2 >= 0x80u8 && b2 <= 0x9Fu8 {
+				return true
+			}
 		}
-		if b < 0x20u8 && b != b'\n' && b != b'\t' || b == 0x7Fu8 { return true }
+		if (b < 0x20u8 && b != b'\n' && b != b'\t') || b == 0x7Fu8 {
+			return true
+		}
 		i += 1
 	}
 	false
@@ -161,15 +174,17 @@ fun NeedsJsDocSanitize(s: String) -> Bool {
 /// preserved verbatim. Returns `s` directly when no escaping is required.
 pub fun EscapeTsString(s: String) -> String {
 	let n = s.Len()
-	if !NeedsTsEscape(s) { return s }
+	if !NeedsTsEscape(s) {
+		return s
+	}
 	var sb = StringBuilder.WithCapacity(n)
 	var i: I64 = 0
 	for i < n {
 		let b = s.ByteAt(i)
 		if b == b'"' {
-			sb.Append("\\\"")
+			sb.Append(#"\""#)
 		} else if b == b'\\' {
-			sb.Append("\\\\")
+			sb.Append(#"\\"#)
 		} else if b == b'\n' {
 			sb.Append("\\n")
 		} else if b == b'\r' {
@@ -209,8 +224,10 @@ pub fun EscapeTsString(s: String) -> String {
 /// become spaces. Returns `s` directly when no sanitization is required.
 pub fun SanitizeJsDocText(s: String) -> String {
 	let n = s.Len()
-	if !NeedsJsDocSanitize(s) { return s }
-	var sb = StringBuilder.WithCapacity(n)
+	if !NeedsJsDocSanitize(s) {
+		return s
+	}
+	let sb = StringBuilder.WithCapacity(n)
 	var i: I64 = 0
 	for i < n {
 		let b = s.ByteAt(i)
@@ -236,7 +253,7 @@ pub fun SanitizeJsDocText(s: String) -> String {
 			} else {
 				sb.AppendByte(b)
 			}
-		} else if b < 0x20u8 && b != b'\n' && b != b'\t' || b == 0x7Fu8 {
+		} else if (b < 0x20u8 && b != b'\n' && b != b'\t') || b == 0x7Fu8 {
 			sb.Append(" ")
 		} else {
 			sb.AppendByte(b)
