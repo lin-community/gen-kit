@@ -1,5 +1,7 @@
 # gen-kit
 
+English | [简体中文](README.zh-CN.md)
+
 Pure-Lin deterministic source-code writer, string escaping, identifier casing, and keyword/sanitization helpers for `std.gen` generators.
 
 ## Features
