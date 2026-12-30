@@ -36,12 +36,13 @@ pub struct CamelOptions {
 	pub fallback: String = "fn"
 }
 
+@Inline
 @NoGC
-fun ByteInSet(b: U8, set: String) -> Bool {
+fun ByteInSetBytes(b: U8, set: Slice[U8]) -> Bool {
 	let n = set.Len()
 	var i: I64 = 0
 	for i < n {
-		if set.ByteAt(i) == b {
+		if set[i] == b {
 			return true
 		}
 		i += 1
@@ -50,14 +51,25 @@ fun ByteInSet(b: U8, set: String) -> Bool {
 }
 
 @NoGC
-fun HasAnySeparator(s: String, seps: String) -> Bool {
-	if seps.Len() == 0 {
+fun HasAnySeparatorBytes(bytes: Slice[U8], seps: Slice[U8]) -> Bool {
+	let sn = seps.Len()
+	if sn == 0 {
 		return false
 	}
-	let n = s.Len()
+	let n = bytes.Len()
 	var i: I64 = 0
+	if sn == 2 && seps[0] == b'_' && seps[1] == b'-' {
+		for i < n {
+			let b = bytes[i]
+			if b == b'_' || b == b'-' {
+				return true
+			}
+			i += 1
+		}
+		return false
+	}
 	for i < n {
-		if ByteInSet(s.ByteAt(i), seps) {
+		if ByteInSetBytes(bytes[i], seps) {
 			return true
 		}
 		i += 1
@@ -66,12 +78,12 @@ fun HasAnySeparator(s: String, seps: String) -> Bool {
 }
 
 @NoGC
-fun IsAllUpperAscii(s: String) -> Bool {
+fun IsAllUpperAsciiBytes(bytes: Slice[U8]) -> Bool {
 	var hasUpper = false
-	let n = s.Len()
+	let n = bytes.Len()
 	var i: I64 = 0
 	for i < n {
-		let b = s.ByteAt(i)
+		let b = bytes[i]
 		if b >= b'a' && b <= b'z' {
 			return false
 		}
@@ -85,20 +97,102 @@ fun IsAllUpperAscii(s: String) -> Bool {
 
 /// Converts `name` into `PascalCase` using the supplied `PascalOptions`.
 pub fun ToPascalCaseWith(name: String, opts: PascalOptions) -> String {
-	let n = name.Len()
+	let bytes = name.Bytes()
+	let n = bytes.Len()
 	if n == 0 {
 		if opts.fallback.Len() == 0 {
 			return name
 		}
 		return opts.fallback
 	}
-	let allUpper = opts.lowercaseAcronyms && IsAllUpperAscii(name)
+	let seps = opts.separators.Bytes()
+	let defaultSeps = seps.Len() == 3 && seps[0] == b'_' && seps[1] == b'-' && seps[2] == b'.'
+	let allUpper = opts.lowercaseAcronyms && IsAllUpperAsciiBytes(bytes)
+	let dpBytes = opts.digitPrefix.Bytes()
+	let ksBytes = opts.keywordSuffix.Bytes()
+
+	if n + dpBytes.Len() + ksBytes.Len() <= 128 {
+		var buf: Array[U8, 128] = Array.Zero()
+		var pos: I64 = 0
+		var capNext = true
+		var i: I64 = 0
+		if defaultSeps {
+			for i < n {
+				let b = bytes[i]
+				if b == b'_' || b == b'-' || b == b'.' {
+					capNext = true
+				} else {
+					if pos == 0 && dpBytes.Len() > 0 && b >= b'0' && b <= b'9' {
+						var k: I64 = 0
+						for k < dpBytes.Len() {
+							buf[pos] = dpBytes[k]
+							pos += 1
+							k += 1
+						}
+					}
+					if capNext {
+						buf[pos] = ByteToAsciiUpper(b)
+						capNext = false
+					} else if allUpper {
+						buf[pos] = ByteToAsciiLower(b)
+					} else {
+						buf[pos] = b
+					}
+					pos += 1
+				}
+				i += 1
+			}
+		} else {
+			for i < n {
+				let b = bytes[i]
+				if ByteInSetBytes(b, seps) {
+					capNext = true
+				} else {
+					if pos == 0 && dpBytes.Len() > 0 && b >= b'0' && b <= b'9' {
+						var k: I64 = 0
+						for k < dpBytes.Len() {
+							buf[pos] = dpBytes[k]
+							pos += 1
+							k += 1
+						}
+					}
+					if capNext {
+						buf[pos] = ByteToAsciiUpper(b)
+						capNext = false
+					} else if allUpper {
+						buf[pos] = ByteToAsciiLower(b)
+					} else {
+						buf[pos] = b
+					}
+					pos += 1
+				}
+				i += 1
+			}
+		}
+		if pos == 0 {
+			if opts.fallback.Len() == 0 {
+				return name
+			}
+			return opts.fallback
+		}
+		var out = String.FromBytes(buf[0..pos])
+		if ksBytes.Len() > 0 && IsLinKeyword(out) {
+			out = out + opts.keywordSuffix
+		}
+		return out
+	}
+
 	let sb = StringBuilder.WithCapacity(n + 2)
 	var capNext = true
 	var i: I64 = 0
 	for i < n {
-		let b = name.ByteAt(i)
-		if ByteInSet(b, opts.separators) {
+		let b = bytes[i]
+		let isSep = if defaultSeps {
+			b == b'_' || b == b'-' || b == b'.'
+		} else {
+			ByteInSetBytes(b, seps)
+		}
+		if isSep {
 			capNext = true
 		} else {
 			if capNext {
@@ -120,10 +214,10 @@ pub fun ToPascalCaseWith(name: String, opts: PascalOptions) -> String {
 		return opts.fallback
 	}
 	let first = out.ByteAt(0)
-	if opts.digitPrefix.Len() > 0 && first >= b'0' && first <= b'9' {
+	if dpBytes.Len() > 0 && first >= b'0' && first <= b'9' {
 		out = opts.digitPrefix + out
 	}
-	if opts.keywordSuffix.Len() > 0 && IsLinKeyword(out) {
+	if ksBytes.Len() > 0 && IsLinKeyword(out) {
 		out = out + opts.keywordSuffix
 	}
 	out
@@ -131,6 +225,49 @@ pub fun ToPascalCaseWith(name: String, opts: PascalOptions) -> String {
 
 /// Converts `name` into `PascalCase` using default `PascalOptions`.
 pub fun ToPascalCase(name: String) -> String {
+	let bytes = name.Bytes()
+	let n = bytes.Len()
+	if n == 0 {
+		return "Item"
+	}
+	if n <= 60 {
+		let allUpper = IsAllUpperAsciiBytes(bytes)
+		var buf: Array[U8, 64] = Array.Zero()
+		var pos: I64 = 0
+		var capNext = true
+		var i: I64 = 0
+		for i < n {
+			let b = bytes[i]
+			if b == b'_' || b == b'-' || b == b'.' {
+				capNext = true
+			} else {
+				if pos == 0 && b >= b'0' && b <= b'9' {
+					buf[0] = b'n'
+					buf[1] = b'_'
+					pos = 2
+				}
+				if capNext {
+					buf[pos] = ByteToAsciiUpper(b)
+					capNext = false
+				} else if allUpper {
+					buf[pos] = ByteToAsciiLower(b)
+				} else {
+					buf[pos] = b
+				}
+				pos += 1
+			}
+			i += 1
+		}
+		if pos == 0 {
+			return "Item"
+		}
+		// Only `"Self"` starts with an uppercase letter in Lin's keyword table.
+		if pos == 4 && buf[0] == b'S' && buf[1] == b'e' && buf[2] == b'l' && buf[3] == b'f' {
+			buf[4] = b'_'
+			pos = 5
+		}
+		return String.FromBytes(buf[0..pos])
+	}
 	ToPascalCaseWith(name, PascalOptions{})
 }
 
@@ -151,21 +288,23 @@ fun ApplyCamelPost(outRaw: String, opts: CamelOptions) -> String {
 
 /// Converts `name` into `camelCase` using the supplied `CamelOptions`.
 pub fun ToCamelCaseWith(name: String, opts: CamelOptions) -> String {
-	let s = name.Trim()
-	let n = s.Len()
+	let s = FastTrim(name)
+	let bytes = s.Bytes()
+	let n = bytes.Len()
 	if n == 0 {
 		return opts.fallback
 	}
+	let seps = opts.separators.Bytes()
 
-	if HasAnySeparator(s, opts.separators) {
+	if HasAnySeparatorBytes(bytes, seps) {
 		let sb = StringBuilder.WithCapacity(n + 2)
 		var capNext = false
 		var wrote = false
 		var segAllUpper = false
 		var i: I64 = 0
 		for i < n {
-			let b = s.ByteAt(i)
-			if ByteInSet(b, opts.separators) {
+			let b = bytes[i]
+			if ByteInSetBytes(b, seps) {
 				if wrote {
 					capNext = true
 				}
@@ -177,8 +316,8 @@ pub fun ToCamelCaseWith(name: String, opts: CamelOptions) -> String {
 					var end = i
 					var hasLower = false
 					var hasUpper = false
-					for end < n && !ByteInSet(s.ByteAt(end), opts.separators) {
-						let eb = s.ByteAt(end)
+					for end < n && !ByteInSetBytes(bytes[end], seps) {
+						let eb = bytes[end]
 						if eb >= b'a' && eb <= b'z' {
 							hasLower = true
 						}
@@ -213,11 +352,11 @@ pub fun ToCamelCaseWith(name: String, opts: CamelOptions) -> String {
 	if opts.acronymAware {
 		var i: I64 = 0
 		for i < n {
-			let b = s.ByteAt(i)
+			let b = bytes[i]
 			if i == 0 && b >= b'A' && b <= b'Z' {
 				sb.AppendByte(b + 32u8)
-			} else if b >= b'A' && b <= b'Z' && i > 0 && s.ByteAt(i - 1) >= b'A' && s.ByteAt(i - 1) <= b'Z' {
-				let nextIsLower = i + 1 < n && s.ByteAt(i + 1) >= b'a' && s.ByteAt(i + 1) <= b'z'
+			} else if b >= b'A' && b <= b'Z' && i > 0 && bytes[i - 1] >= b'A' && bytes[i - 1] <= b'Z' {
+				let nextIsLower = i + 1 < n && bytes[i + 1] >= b'a' && bytes[i + 1] <= b'z'
 				if nextIsLower {
 					sb.AppendByte(b)
 				} else {
@@ -229,10 +368,10 @@ pub fun ToCamelCaseWith(name: String, opts: CamelOptions) -> String {
 			i += 1
 		}
 	} else {
-		let allUpper = opts.lowercaseAcronyms && IsAllUpperAscii(s)
+		let allUpper = opts.lowercaseAcronyms && IsAllUpperAsciiBytes(bytes)
 		var i: I64 = 0
 		for i < n {
-			let b = s.ByteAt(i)
+			let b = bytes[i]
 			if i == 0 || allUpper {
 				sb.AppendByte(ByteToAsciiLower(b))
 			} else {
@@ -251,20 +390,21 @@ pub fun ToCamelCase(name: String) -> String {
 
 /// Converts `PascalCase` or `camelCase` identifiers to `snake_case` (e.g. `TakeDamage` -> `take_damage`).
 pub fun ToSnakeCase(raw: String) -> String {
-	let s = raw.Trim()
-	let n = s.Len()
+	let s = FastTrim(raw)
+	let bytes = s.Bytes()
+	let n = bytes.Len()
 	if n == 0 {
 		return ""
 	}
 	let sb = StringBuilder.WithCapacity(n + 4)
 	var i: I64 = 0
 	for i < n {
-		let b = s.ByteAt(i)
+		let b = bytes[i]
 		if b >= b'A' && b <= b'Z' {
 			if i > 0 {
-				let prev = s.ByteAt(i - 1)
+				let prev = bytes[i - 1]
 				let prevLowerOrDigit = (prev >= b'a' && prev <= b'z') || (prev >= b'0' && prev <= b'9')
-				let nextIsLower = i + 1 < n && s.ByteAt(i + 1) >= b'a' && s.ByteAt(i + 1) <= b'z'
+				let nextIsLower = i + 1 < n && bytes[i + 1] >= b'a' && bytes[i + 1] <= b'z'
 				if prev != b'_' && (prevLowerOrDigit || (nextIsLower && prev >= b'A' && prev <= b'Z')) {
 					sb.AppendByte(b'_')
 				}
@@ -281,11 +421,12 @@ pub fun ToSnakeCase(raw: String) -> String {
 /// Converts a `camelCase`, `PascalCase`, acronym (`HTTPServer`), or `snake_case` identifier to `kebab-case`.
 /// Returns `s` directly when already lowercase kebab-case.
 pub fun ToKebabCase(s: String) -> String {
-	let n = s.Len()
+	let bytes = s.Bytes()
+	let n = bytes.Len()
 	var plain = true
 	var scan: I64 = 0
 	for scan < n {
-		let b = s.ByteAt(scan)
+		let b = bytes[scan]
 		if !((b >= b'a' && b <= b'z') || (b >= b'0' && b <= b'9') || b == b'-') {
 			plain = false
 			break
@@ -299,7 +440,7 @@ pub fun ToKebabCase(s: String) -> String {
 	var i: I64 = 0
 	var prevDash = true
 	for i < n {
-		let b = s.ByteAt(i)
+		let b = bytes[i]
 		if b == b'_' || b == b'-' {
 			if !prevDash {
 				sb.AppendByte(b'-')
@@ -309,9 +450,9 @@ pub fun ToKebabCase(s: String) -> String {
 			continue
 		}
 		if b >= b'A' && b <= b'Z' {
-			let prevLower = i > 0 && s.ByteAt(i - 1) >= b'a' && s.ByteAt(i - 1) <= b'z'
-			let prevUpper = i > 0 && s.ByteAt(i - 1) >= b'A' && s.ByteAt(i - 1) <= b'Z'
-			let nextLower = i + 1 < n && s.ByteAt(i + 1) >= b'a' && s.ByteAt(i + 1) <= b'z'
+			let prevLower = i > 0 && bytes[i - 1] >= b'a' && bytes[i - 1] <= b'z'
+			let prevUpper = i > 0 && bytes[i - 1] >= b'A' && bytes[i - 1] <= b'Z'
+			let nextLower = i + 1 < n && bytes[i + 1] >= b'a' && bytes[i + 1] <= b'z'
 			if !prevDash && (prevLower || (prevUpper && nextLower)) {
 				sb.AppendByte(b'-')
 			}
@@ -330,11 +471,12 @@ pub fun ToKebabCase(s: String) -> String {
 /// and inserting underscores before uppercase letters (cli-gen semantics).
 /// Returns `s` directly when already uppercase snake case.
 pub fun ToUpperSnake(s: String) -> String {
-	let n = s.Len()
+	let bytes = s.Bytes()
+	let n = bytes.Len()
 	var plain = true
 	var scan: I64 = 0
 	for scan < n {
-		let b = s.ByteAt(scan)
+		let b = bytes[scan]
 		if !((b >= b'A' && b <= b'Z') || (b >= b'0' && b <= b'9') || b == b'_') {
 			plain = false
 			break
@@ -348,7 +490,7 @@ pub fun ToUpperSnake(s: String) -> String {
 	var i: I64 = 0
 	var prevUnder = true
 	for i < n {
-		let b = s.ByteAt(i)
+		let b = bytes[i]
 		if b == b'_' || b == b'-' {
 			if !prevUnder {
 				sb.AppendByte(b'_')
@@ -375,7 +517,8 @@ pub fun ToUpperSnake(s: String) -> String {
 /// Converts a `PascalCase` or `snake_case` identifier into `UPPER_SNAKE_CASE`
 /// for generated constants (protobuf semantics; empty returns `"UNNAMED"`).
 pub fun ToUpperSnakeCase(name: String) -> String {
-	let n = name.Len()
+	let bytes = name.Bytes()
+	let n = bytes.Len()
 	if n == 0 {
 		return "UNNAMED"
 	}
@@ -383,7 +526,7 @@ pub fun ToUpperSnakeCase(name: String) -> String {
 	var prevWasLowerOrDigit = false
 	var i: I64 = 0
 	for i < n {
-		let b = name.ByteAt(i)
+		let b = bytes[i]
 		if b == b'_' || b == b'-' || b == b'.' {
 			sb.AppendByte(b'_')
 			prevWasLowerOrDigit = false

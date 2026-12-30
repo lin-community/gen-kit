@@ -2,7 +2,38 @@
 
 import std.strings
 
+// Bitmask table for ASCII identifier character classes:
+// bit 0 (1): ASCII ident start [a-zA-Z_]
+// bit 1 (2): ASCII digit       [0-9]
+// bit 2 (4): TS dollar sign    '$'
+const IDENT_CLASS: Slice[U8] = [
+	0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+	0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 4u8, 0u8,
+	0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 2u8, 2u8, 2u8, 2u8, 2u8, 2u8, 2u8, 2u8, 2u8,
+	2u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8,
+	1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 0u8, 0u8, 0u8, 0u8,
+	1u8, 0u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8,
+	1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 1u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+	0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+	0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+	0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+	0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+	0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+	0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+	0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8,
+]
+
+// 0x00..0x1F
+// 0x20..0x2F ('$' = 0x24 -> 4)
+// 0x30..0x3F ('0'..'9' -> 2)
+// 0x40..0x4F ('A'..'O' -> 1)
+// 0x50..0x5F ('P'..'Z' -> 1, '_' = 0x5F -> 1)
+// 0x60..0x6F ('a'..'o' -> 1)
+// 0x70..0x7F ('p'..'z' -> 1)
+// 0x80..0xFF
+
 /// Converts an ASCII uppercase byte (`A..Z`) to lowercase; other bytes are returned unchanged.
+@Inline
 @NoGC
 pub fun ByteToAsciiLower(b: U8) -> U8 {
 	if b >= b'A' && b <= b'Z' {
@@ -12,6 +43,7 @@ pub fun ByteToAsciiLower(b: U8) -> U8 {
 }
 
 /// Converts an ASCII lowercase byte (`a..z`) to uppercase; other bytes are returned unchanged.
+@Inline
 @NoGC
 pub fun ByteToAsciiUpper(b: U8) -> U8 {
 	if b >= b'a' && b <= b'z' {
@@ -21,25 +53,42 @@ pub fun ByteToAsciiUpper(b: U8) -> U8 {
 }
 
 /// Returns `true` if `b` is a valid ASCII identifier start byte (`a..z`, `A..Z`, `_`).
+@Inline
 @NoGC
 pub fun IsAsciiIdentStartByte(b: U8) -> Bool {
-	(b >= b'a' && b <= b'z') || (b >= b'A' && b <= b'Z') || b == b'_'
+	(IDENT_CLASS[b as I64] & 1u8) != 0u8
 }
 
 /// Returns `true` if `b` is a valid ASCII identifier continuation byte (`a..z`, `A..Z`, `0..9`, `_`).
+@Inline
 @NoGC
 pub fun IsAsciiIdentContByte(b: U8) -> Bool {
-	IsAsciiIdentStartByte(b) || (b >= b'0' && b <= b'9')
+	(IDENT_CLASS[b as I64] & 3u8) != 0u8
 }
 
+@Inline
 @NoGC
 fun IsTsIdentStartByte(b: U8) -> Bool {
-	IsAsciiIdentStartByte(b) || b == b'$'
+	(IDENT_CLASS[b as I64] & 5u8) != 0u8
 }
 
+@Inline
 @NoGC
 fun IsTsIdentContByte(b: U8) -> Bool {
-	IsTsIdentStartByte(b) || (b >= b'0' && b <= b'9')
+	IDENT_CLASS[b as I64] != 0u8
+}
+
+@Inline
+fun FastTrim(s: String) -> String {
+	let bytes = s.Bytes()
+	let n = bytes.Len()
+	if n == 0 {
+		return s
+	}
+	if bytes[0] > 0x20u8 && bytes[n - 1] > 0x20u8 {
+		return s
+	}
+	s.Trim()
 }
 
 /// Returns a copy of `s` with ASCII uppercase bytes converted to lowercase.
@@ -101,13 +150,28 @@ pub fun AsciiUpper(s: String) -> String {
 /// + compatibility superset `extern`/`is`/`while`). Case-sensitive.
 @NoGC
 pub fun IsLinKeyword(s: String) -> Bool {
-	match s {
-		"asm" | "as" | "box" | "break" | "const" | "continue" | "def" | "defer" => true
-		"dyn" | "else" | "enum" | "extern" | "false" | "file" | "fixed" | "for" => true
-		"fun" | "if" | "import" | "in" | "internal" | "is" | "let" | "match" => true
-		"panic" | "pub" | "recover" | "return" | "select" | "self" | "Self" | "spawn" => true
-		"struct" | "trait" | "true" | "try" | "type" | "unsafe" | "var" | "where" => true
-		"while" => true
+	let n = s.Len()
+	if n < 2 || n > 8 {
+		return false
+	}
+	match s.ByteAt(0) {
+		b'S' => s == "Self"
+		b'a' => s == "as" || s == "asm"
+		b'b' => s == "box" || s == "break"
+		b'c' => s == "const" || s == "continue"
+		b'd' => s == "def" || s == "defer" || s == "dyn"
+		b'e' => s == "else" || s == "enum" || s == "extern"
+		b'f' => s == "false" || s == "file" || s == "fixed" || s == "for" || s == "fun"
+		b'i' => s == "if" || s == "import" || s == "in" || s == "internal" || s == "is"
+		b'l' => s == "let"
+		b'm' => s == "match"
+		b'p' => s == "panic" || s == "pub"
+		b'r' => s == "recover" || s == "return"
+		b's' => s == "select" || s == "self" || s == "spawn" || s == "struct"
+		b't' => s == "trait" || s == "true" || s == "try" || s == "type"
+		b'u' => s == "unsafe"
+		b'v' => s == "var"
+		b'w' => s == "where" || s == "while"
 		_ => false
 	}
 }
@@ -115,25 +179,22 @@ pub fun IsLinKeyword(s: String) -> Bool {
 /// Sanitizes `raw` into a valid ASCII Lin identifier (non-empty, does not start with a digit,
 /// and not a Lin keyword). Empty inputs return `fallback`.
 pub fun SanitizeLinIdent(raw: String, fallback: String) -> String {
-	let n = raw.Len()
+	let bytes = raw.Bytes()
+	let n = bytes.Len()
 	if n == 0 {
 		return fallback
 	}
-	let bytes = raw.Bytes()
-	var clean = true
-	var i: I64 = 0
-	for i < n {
-		let b = bytes[i]
-		if i == 0 {
-			if !IsAsciiIdentStartByte(b) {
+	let lut = IDENT_CLASS
+	var clean = (lut[bytes[0] as I64] & 1u8) != 0u8
+	if clean {
+		var i: I64 = 1
+		for i < n {
+			if (lut[bytes[i] as I64] & 3u8) == 0u8 {
 				clean = false
 				break
 			}
-		} else if !IsAsciiIdentContByte(b) {
-			clean = false
-			break
+			i += 1
 		}
-		i += 1
 	}
 	if clean {
 		if IsLinKeyword(raw) {
@@ -141,14 +202,42 @@ pub fun SanitizeLinIdent(raw: String, fallback: String) -> String {
 		}
 		return raw
 	}
+	if n <= 124 {
+		var buf: Array[U8, 128] = Array.Zero()
+		var pos: I64 = 0
+		var i: I64 = 0
+		for i < n {
+			let b = bytes[i]
+			let cls = lut[b as I64]
+			if i == 0 && (cls & 2u8) != 0u8 {
+				buf[0] = b'n'
+				buf[1] = b'_'
+				buf[2] = b
+				pos = 3
+			} else if (cls & 3u8) != 0u8 {
+				buf[pos] = b
+				pos += 1
+			} else {
+				buf[pos] = b'_'
+				pos += 1
+			}
+			i += 1
+		}
+		var out = String.FromBytes(buf[0..pos])
+		if IsLinKeyword(out) {
+			out = out + "_"
+		}
+		return out
+	}
 	let sb = StringBuilder.WithCapacity(n + 2)
-	i = 0
+	var i: I64 = 0
 	for i < n {
 		let b = bytes[i]
-		if i == 0 && b >= b'0' && b <= b'9' {
+		let cls = lut[b as I64]
+		if i == 0 && (cls & 2u8) != 0u8 {
 			sb.Append("n_")
 			sb.AppendByte(b)
-		} else if IsAsciiIdentContByte(b) {
+		} else if (cls & 3u8) != 0u8 {
 			sb.AppendByte(b)
 		} else {
 			sb.AppendByte(b'_')
@@ -169,13 +258,28 @@ pub fun SanitizeLinIdent(raw: String, fallback: String) -> String {
 /// or strict-mode restricted binding name (48 keywords).
 @NoGC
 pub fun IsReservedTsKeyword(ident: String) -> Bool {
-	match ident {
-		"arguments" | "await" | "break" | "case" | "catch" | "class" | "const" | "continue" => true
-		"debugger" | "default" | "delete" | "do" | "else" | "enum" | "eval" | "export" => true
-		"extends" | "false" | "finally" | "for" | "function" | "if" | "implements" | "import" => true
-		"in" | "instanceof" | "interface" | "let" | "new" | "null" | "package" | "private" => true
-		"protected" | "public" | "return" | "static" | "super" | "switch" | "this" | "throw" => true
-		"true" | "try" | "typeof" | "var" | "void" | "while" | "with" | "yield" => true
+	let n = ident.Len()
+	if n < 2 || n > 10 {
+		return false
+	}
+	match ident.ByteAt(0) {
+		b'a' => ident == "arguments" || ident == "await"
+		b'b' => ident == "break"
+		b'c' => ident == "case" || ident == "catch" || ident == "class" || ident == "const" || ident == "continue"
+		b'd' => ident == "debugger" || ident == "default" || ident == "delete" || ident == "do"
+		b'e' => ident == "else" || ident == "enum" || ident == "eval" || ident == "export" || ident == "extends"
+		b'f' => ident == "false" || ident == "finally" || ident == "for" || ident == "function"
+		b'i' => ident == "if" || ident == "implements" || ident == "import" || ident == "in" ||
+			ident == "instanceof" || ident == "interface"
+		b'l' => ident == "let"
+		b'n' => ident == "new" || ident == "null"
+		b'p' => ident == "package" || ident == "private" || ident == "protected" || ident == "public"
+		b'r' => ident == "return"
+		b's' => ident == "static" || ident == "super" || ident == "switch"
+		b't' => ident == "this" || ident == "throw" || ident == "true" || ident == "try" || ident == "typeof"
+		b'v' => ident == "var" || ident == "void"
+		b'w' => ident == "while" || ident == "with"
+		b'y' => ident == "yield"
 		_ => false
 	}
 }
@@ -183,16 +287,18 @@ pub fun IsReservedTsKeyword(ident: String) -> Bool {
 /// Returns `true` if `s` is a valid non-empty ASCII TypeScript bare identifier (allows `$`).
 @NoGC
 pub fun IsValidTsBareIdent(s: String) -> Bool {
-	let n = s.Len()
+	let bytes = s.Bytes()
+	let n = bytes.Len()
 	if n == 0 {
 		return false
 	}
-	if !IsTsIdentStartByte(s.ByteAt(0)) {
+	let lut = IDENT_CLASS
+	if (lut[bytes[0] as I64] & 5u8) == 0u8 {
 		return false
 	}
 	var i: I64 = 1
 	for i < n {
-		if !IsTsIdentContByte(s.ByteAt(i)) {
+		if lut[bytes[i] as I64] == 0u8 {
 			return false
 		}
 		i += 1
@@ -204,37 +310,98 @@ pub fun IsValidTsBareIdent(s: String) -> Bool {
 /// Leading digits are prefixed with `_`; JS/TS reserved words receive a `_` suffix;
 /// empty/whitespace-only inputs return `"arg"`.
 pub fun SanitizeTsIdent(ident: String) -> String {
-	let raw = ident.Trim()
-	let n = raw.Len()
+	let raw = FastTrim(ident)
+	let bytes = raw.Bytes()
+	let n = bytes.Len()
 	if n == 0 {
 		return "arg"
 	}
-	if IsValidTsBareIdent(raw) {
-		if IsReservedTsKeyword(raw) {
-			return raw + "_"
+	let lut = IDENT_CLASS
+	let c0 = lut[bytes[0] as I64]
+	if (c0 & 5u8) != 0u8 {
+		var clean = true
+		var i: I64 = 1
+		for i < n {
+			if lut[bytes[i] as I64] == 0u8 {
+				clean = false
+				break
+			}
+			i += 1
 		}
-		return raw
+		if clean {
+			if IsReservedTsKeyword(raw) {
+				return raw + "_"
+			}
+			return raw
+		}
+	}
+	if n <= 61 {
+		var buf: Array[U8, 64] = Array.Zero()
+		var pos: I64 = 0
+		if (c0 & 5u8) != 0u8 {
+			buf[0] = bytes[0]
+			pos = 1
+		} else if (c0 & 2u8) != 0u8 {
+			buf[0] = b'_'
+			buf[1] = bytes[0]
+			pos = 2
+		} else {
+			buf[0] = b'_'
+			pos = 1
+		}
+		var i: I64 = 1
+		for i < n {
+			let b = bytes[i]
+			buf[pos] = if lut[b as I64] != 0u8 { b } else { b'_' }
+			pos += 1
+			i += 1
+		}
+		let cleaned = String.FromBytes(buf[0..pos])
+		if buf[0] != b'_' && IsReservedTsKeyword(cleaned) {
+			return cleaned + "_"
+		}
+		return cleaned
+	}
+	if n <= 125 {
+		var buf: Array[U8, 128] = Array.Zero()
+		var pos: I64 = 0
+		if (c0 & 5u8) != 0u8 {
+			buf[0] = bytes[0]
+			pos = 1
+		} else if (c0 & 2u8) != 0u8 {
+			buf[0] = b'_'
+			buf[1] = bytes[0]
+			pos = 2
+		} else {
+			buf[0] = b'_'
+			pos = 1
+		}
+		var i: I64 = 1
+		for i < n {
+			let b = bytes[i]
+			buf[pos] = if lut[b as I64] != 0u8 { b } else { b'_' }
+			pos += 1
+			i += 1
+		}
+		let cleaned = String.FromBytes(buf[0..pos])
+		if IsReservedTsKeyword(cleaned) {
+			return cleaned + "_"
+		}
+		return cleaned
 	}
 	let sb = StringBuilder.WithCapacity(n + 1)
-	var i: I64 = 0
+	if (c0 & 5u8) != 0u8 {
+		sb.AppendByte(bytes[0])
+	} else if (c0 & 2u8) != 0u8 {
+		sb.AppendByte(b'_')
+		sb.AppendByte(bytes[0])
+	} else {
+		sb.AppendByte(b'_')
+	}
+	var i: I64 = 1
 	for i < n {
-		let b = raw.ByteAt(i)
-		if i == 0 {
-			if IsTsIdentStartByte(b) {
-				sb.AppendByte(b)
-			} else if b >= b'0' && b <= b'9' {
-				sb.AppendByte(b'_')
-				sb.AppendByte(b)
-			} else {
-				sb.AppendByte(b'_')
-			}
-		} else {
-			if IsTsIdentContByte(b) {
-				sb.AppendByte(b)
-			} else {
-				sb.AppendByte(b'_')
-			}
-		}
+		let b = bytes[i]
+		sb.AppendByte(if lut[b as I64] != 0u8 { b } else { b'_' })
 		i += 1
 	}
 	let cleaned = sb.Build()
@@ -247,12 +414,28 @@ pub fun SanitizeTsIdent(ident: String) -> String {
 /// Returns `true` if `ident` is a reserved C keyword (including `bool`, `true`, `false`, `NULL`).
 @NoGC
 pub fun IsReservedCKeyword(ident: String) -> Bool {
-	match ident {
-		"auto" | "break" | "case" | "char" | "const" | "continue" | "default" | "do" => true
-		"double" | "else" | "enum" | "extern" | "float" | "for" | "goto" | "if" => true
-		"inline" | "int" | "long" | "register" | "restrict" | "return" | "short" | "signed" => true
-		"sizeof" | "static" | "struct" | "switch" | "typedef" | "union" | "unsigned" | "void" => true
-		"volatile" | "while" | "bool" | "true" | "false" | "NULL" => true
+	let n = ident.Len()
+	if n < 2 || n > 8 {
+		return false
+	}
+	match ident.ByteAt(0) {
+		b'N' => ident == "NULL"
+		b'a' => ident == "auto"
+		b'b' => ident == "bool" || ident == "break"
+		b'c' => ident == "case" || ident == "char" || ident == "const" || ident == "continue"
+		b'd' => ident == "default" || ident == "do" || ident == "double"
+		b'e' => ident == "else" || ident == "enum" || ident == "extern"
+		b'f' => ident == "false" || ident == "float" || ident == "for"
+		b'g' => ident == "goto"
+		b'i' => ident == "if" || ident == "inline" || ident == "int"
+		b'l' => ident == "long"
+		b'r' => ident == "register" || ident == "restrict" || ident == "return"
+		b's' => ident == "short" || ident == "signed" || ident == "sizeof" || ident == "static" ||
+			ident == "struct" || ident == "switch"
+		b't' => ident == "true" || ident == "typedef"
+		b'u' => ident == "union" || ident == "unsigned"
+		b'v' => ident == "void" || ident == "volatile"
+		b'w' => ident == "while"
 		_ => false
 	}
 }
@@ -261,52 +444,110 @@ pub fun IsReservedCKeyword(ident: String) -> Bool {
 /// Leading digits are prefixed with `_`; reserved C keywords receive a `_` suffix;
 /// empty/whitespace-only inputs return `"arg"`.
 pub fun SanitizeCIdent(raw: String) -> String {
-	let trimmed = raw.Trim()
-	let n = trimmed.Len()
+	let trimmed = FastTrim(raw)
+	let bytes = trimmed.Bytes()
+	let n = bytes.Len()
 	if n == 0 {
 		return "arg"
 	}
-	var clean = true
-	var i: I64 = 0
-	for i < n {
-		let b = trimmed.ByteAt(i)
-		if i == 0 {
-			if !IsAsciiIdentStartByte(b) {
+	let lut = IDENT_CLASS
+	let c0 = lut[bytes[0] as I64]
+	if (c0 & 1u8) != 0u8 {
+		var clean = true
+		var i: I64 = 1
+		for i < n {
+			if (lut[bytes[i] as I64] & 3u8) == 0u8 {
 				clean = false
 				break
 			}
-		} else if !IsAsciiIdentContByte(b) {
-			clean = false
-			break
+			i += 1
 		}
-		i += 1
+		if clean {
+			if IsReservedCKeyword(trimmed) {
+				return trimmed + "_"
+			}
+			return trimmed
+		}
 	}
-	if clean {
-		if IsReservedCKeyword(trimmed) {
-			return trimmed + "_"
+	if n <= 61 {
+		var buf: Array[U8, 64] = Array.Zero()
+		var pos: I64 = 0
+		if (c0 & 1u8) != 0u8 {
+			buf[0] = bytes[0]
+			pos = 1
+		} else if (c0 & 2u8) != 0u8 {
+			buf[0] = b'_'
+			buf[1] = bytes[0]
+			pos = 2
+		} else {
+			buf[0] = b'_'
+			pos = 1
 		}
-		return trimmed
+		var i: I64 = 1
+		for i < n {
+			let b = bytes[i]
+			buf[pos] = if (lut[b as I64] & 3u8) != 0u8 {
+				b
+			} else {
+				b'_'
+			}
+			pos += 1
+			i += 1
+		}
+		let cleaned = String.FromBytes(buf[0..pos])
+		if buf[0] != b'_' && IsReservedCKeyword(cleaned) {
+			return cleaned + "_"
+		}
+		return cleaned
+	}
+	if n <= 125 {
+		var buf: Array[U8, 128] = Array.Zero()
+		var pos: I64 = 0
+		if (c0 & 1u8) != 0u8 {
+			buf[0] = bytes[0]
+			pos = 1
+		} else if (c0 & 2u8) != 0u8 {
+			buf[0] = b'_'
+			buf[1] = bytes[0]
+			pos = 2
+		} else {
+			buf[0] = b'_'
+			pos = 1
+		}
+		var i: I64 = 1
+		for i < n {
+			let b = bytes[i]
+			buf[pos] = if (lut[b as I64] & 3u8) != 0u8 {
+				b
+			} else {
+				b'_'
+			}
+			pos += 1
+			i += 1
+		}
+		let cleaned = String.FromBytes(buf[0..pos])
+		if IsReservedCKeyword(cleaned) {
+			return cleaned + "_"
+		}
+		return cleaned
 	}
 	let sb = StringBuilder.WithCapacity(n + 1)
-	i = 0
+	if (c0 & 1u8) != 0u8 {
+		sb.AppendByte(bytes[0])
+	} else if (c0 & 2u8) != 0u8 {
+		sb.AppendByte(b'_')
+		sb.AppendByte(bytes[0])
+	} else {
+		sb.AppendByte(b'_')
+	}
+	var i: I64 = 1
 	for i < n {
-		let b = trimmed.ByteAt(i)
-		if i == 0 {
-			if IsAsciiIdentStartByte(b) {
-				sb.AppendByte(b)
-			} else if b >= b'0' && b <= b'9' {
-				sb.AppendByte(b'_')
-				sb.AppendByte(b)
-			} else {
-				sb.AppendByte(b'_')
-			}
+		let b = bytes[i]
+		sb.AppendByte(if (lut[b as I64] & 3u8) != 0u8 {
+			b
 		} else {
-			if IsAsciiIdentContByte(b) {
-				sb.AppendByte(b)
-			} else {
-				sb.AppendByte(b'_')
-			}
-		}
+			b'_'
+		})
 		i += 1
 	}
 	let cleaned = sb.Build()

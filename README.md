@@ -27,20 +27,20 @@ fun EmitExample() -> String {
 }
 ```
 
-## Performance Baselines
+## Performance Baselines (`0.1.2` → `0.1.3`)
 
-Measured with `lin bench . --samples 5 --time 200ms` on `lin 0.20.2` (`aarch64-macos`):
+Measured with `lin bench --opt speed --samples 5 --time 200ms .` on `Lin 0.22.0-rc.1` (`aarch64-macos`):
 
-| Benchmark | Median | B/op | allocs/op |
+| Benchmark | `0.1.2` Median (`B/op`, `allocs`) | `0.1.3` Median (`B/op`, `allocs`) | Speedup |
 | :--- | ---: | ---: | ---: |
-| `BenchEscapeLinStringPlain64B` | 2.0 us | 0 B | 0 |
-| `BenchEscapeLinStringSpecial` | 4.7 us | 100 B | 2 |
-| `BenchQuoteLinString` | 5.8 us | 168 B | 3 |
-| `BenchCodeWriter1000Lines` | 176.4 us | 32.0 KB | 2 |
-| `BenchToPascalCaseMixed` | 8.2 us | 69 B | 2 |
-| `BenchSanitizeTsIdent` | 3.2 us | 16 B | 1 |
+| `BenchEscapeLinStringPlain64B` | `123.7 ns` (`0 B / 0`) | **`33.9 ns`** (`0 B / 0`) | **3.65×** |
+| `BenchQuoteLinString` | `592.8 ns` (`168 B / 3`) | **`163.2 ns`** (`48 B / 1`) | **3.63×** |
+| `BenchEscapeLinStringSpecial` | `479.1 ns` (`100 B / 2`) | **`187.2 ns`** (`48 B / 1`) | **2.56×** |
+| `BenchToPascalCaseMixed` | `327.7 ns` (`36 B / 1`) | **`151.7 ns`** (`20 B / 1`) | **2.16×** |
+| `BenchSanitizeTsIdent` | `128.3 ns` (`12 B / 1`) | **`83.0 ns`** (`8 B / 0`) | **1.55×** |
+| `BenchCodeWriter1000Lines` | `21.4 us` (`32.0 KB / 2`) | **`20.8 us`** (`32.0 KB / 2`) | **1.03×** |
 
-*Notes*: Benchmarks rotate across 4 diverse fixed samples per call with `b.Keep(...)` to avoid DCE. Minor µs overhead above ideal C-level timings reflects current `Lin 0.20.2` codegen for `StringBuilder` and per-call string slicing; `EscapeLinString` preserves 0 allocations on the plain fast path.
+*Notes*: `0.1.3` (`0 unsafe`, pure Lin) adds safe `core.simd.U8x16` fast-path escape scanning, 256-byte `.rodata` LUTs (`LIN_ESCAPE_CODE`, `IDENT_CLASS`), first-byte jump-table keyword matching, stack-buffered single-allocation escaping/casing/sanitization for small identifiers (`<= 60` bytes), and chunked tab indentation in `CodeWriter`.
 
 ## Known Limitations
 

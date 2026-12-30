@@ -4,6 +4,7 @@ import std.strings
 import std.testing
 
 // Placed first per C19 (--race allocation-sensitive ordering).
+@When(BuildTarget.HAS_THREADS)
 @Test
 fun TestConcurrentHelpersNoRace(t: ^testing.Test) {
 	let samples: List[String] = [

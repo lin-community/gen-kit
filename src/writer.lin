@@ -2,6 +2,8 @@
 
 import std.strings
 
+const INDENT_TABS: Slice[U8] = b"\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t"
+
 /// Indentation-aware deterministic Lin source code writer.
 pub struct CodeWriter {
 	sb: StringBuilder
@@ -22,34 +24,57 @@ def CodeWriter {
 	}
 
 	/// Increases indentation by one tab stop.
+	@Inline
 	pub fun Indent(var self) {
 		self.indent += 1
 	}
 
 	/// Decreases indentation by one tab stop (clamped at 0).
+	@Inline
 	pub fun Dedent(var self) {
 		if self.indent > 0 {
 			self.indent -= 1
 		}
 	}
 
+	@Inline
+	fun writeIndent(var self) {
+		var rem = self.indent
+		if rem == 1 {
+			self.sb.AppendByte(b'\t')
+			return
+		}
+		for rem > 16 {
+			self.sb.AppendSlice(INDENT_TABS)
+			rem -= 16
+		}
+		if rem > 0 {
+			self.sb.AppendSlice(INDENT_TABS[0..rem])
+		}
+	}
+
 	/// Appends a single line indented by the current tab depth, followed by `\n`.
 	/// An empty string emits only `\n` with no indentation tabs.
+	@Inline
 	pub fun Line(var self, text: String) {
 		if text.Len() == 0 {
 			self.sb.AppendByte(b'\n')
 			return
 		}
-		var i: I64 = 0
-		for i < self.indent {
-			self.sb.AppendByte(b'\t')
-			i += 1
+		let ind = self.indent
+		if ind > 0 {
+			if ind == 1 {
+				self.sb.AppendByte(b'\t')
+			} else {
+				self.writeIndent()
+			}
 		}
 		self.sb.Append(text)
 		self.sb.AppendByte(b'\n')
 	}
 
 	/// Appends an empty newline.
+	@Inline
 	pub fun Blank(var self) {
 		self.sb.AppendByte(b'\n')
 	}
@@ -61,10 +86,8 @@ def CodeWriter {
 			self.sb.AppendByte(b'\n')
 			return
 		}
-		var i: I64 = 0
-		for i < self.indent {
-			self.sb.AppendByte(b'\t')
-			i += 1
+		if self.indent > 0 {
+			self.writeIndent()
 		}
 		for p in parts {
 			self.sb.Append(p)
@@ -73,11 +96,13 @@ def CodeWriter {
 	}
 
 	/// Appends raw text without indentation or trailing newline.
+	@Inline
 	pub fun Raw(var self, text: String) {
 		self.sb.Append(text)
 	}
 
 	/// Returns the current byte length of written code.
+	@Inline
 	pub fun Len(self) -> I64 {
 		self.sb.Len()
 	}

@@ -27,20 +27,20 @@ fun EmitExample() -> String {
 }
 ```
 
-## Performance Baselines（性能基线）
+## Performance Baselines（性能基线：`0.1.2` → `0.1.3`）
 
-在 `lin 0.20.2`（`aarch64-macos`）下执行 `lin bench . --samples 5 --time 200ms` 实测：
+在 `Lin 0.22.0-rc.1`（`aarch64-macos`）下执行 `lin bench --opt speed --samples 5 --time 200ms .` 实测：
 
-| 基准测试 | Median | B/op | allocs/op |
+| 基准测试 | `0.1.2` Median（`B/op`, `allocs`） | `0.1.3` Median（`B/op`, `allocs`） | 提速比 |
 | :--- | ---: | ---: | ---: |
-| `BenchEscapeLinStringPlain64B` | 2.0 us | 0 B | 0 |
-| `BenchEscapeLinStringSpecial` | 4.7 us | 100 B | 2 |
-| `BenchQuoteLinString` | 5.8 us | 168 B | 3 |
-| `BenchCodeWriter1000Lines` | 176.4 us | 32.0 KB | 2 |
-| `BenchToPascalCaseMixed` | 8.2 us | 69 B | 2 |
-| `BenchSanitizeTsIdent` | 3.2 us | 16 B | 1 |
+| `BenchEscapeLinStringPlain64B` | `123.7 ns`（`0 B / 0`） | **`33.9 ns`**（`0 B / 0`） | **3.65×** |
+| `BenchQuoteLinString` | `592.8 ns`（`168 B / 3`） | **`163.2 ns`**（`48 B / 1`） | **3.63×** |
+| `BenchEscapeLinStringSpecial` | `479.1 ns`（`100 B / 2`） | **`187.2 ns`**（`48 B / 1`） | **2.56×** |
+| `BenchToPascalCaseMixed` | `327.7 ns`（`36 B / 1`） | **`151.7 ns`**（`20 B / 1`） | **2.16×** |
+| `BenchSanitizeTsIdent` | `128.3 ns`（`12 B / 1`） | **`83.0 ns`**（`8 B / 0`） | **1.55×** |
+| `BenchCodeWriter1000Lines` | `21.4 us`（`32.0 KB / 2`） | **`20.8 us`**（`32.0 KB / 2`） | **1.03×** |
 
-*说明*：每个 `@Bench` 轮转 4 组多样固定样本并调用 `b.Keep(...)` 防止死代码消除；`EscapeLinString` 无转义快路径保持 0 分配，其余微秒级开销主要来自当前 `Lin 0.20.2` 对 `StringBuilder` 的代码生成。
+*说明*：`0.1.3`（零 `unsafe`、纯 Lin）引入安全 `core.simd.U8x16` 无转义快路径扫描、256 字节 `.rodata` 查找表（`LIN_ESCAPE_CODE`、`IDENT_CLASS`）、首字节跳转表关键字判定、短字符串（`<= 60B`）栈缓冲单次分配转义/大小写/清洗，以及 `CodeWriter` 分块制表符缩进。
 
 ## Known Limitations（已知限制）
 
