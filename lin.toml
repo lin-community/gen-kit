@@ -1,6 +1,6 @@
 [package]
 name = "gen-kit"
-version = "0.1.4"
+version = "0.1.5"
 lin = ">=0.22.0"
 entry = "src"
 description = "Pure-Lin deterministic source-code writer, escaping, casing, and identifier/keyword helpers for std.gen generators."
